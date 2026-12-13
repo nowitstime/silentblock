@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createInitialState, step } from "../src/engine.js";
-import { DEFAULT_LEVELS, validateLevel } from "../src/levels.js";
+import {
+  DEFAULT_LEVELS,
+  createEmptyLevel,
+  nextFreeRoomId,
+  resizeLevel,
+  validateLevel,
+} from "../src/levels.js";
 import { solveLevel } from "../src/solver.js";
 
 describe("levels.js — built-in sandbox room validation & solvability", () => {
@@ -29,4 +35,41 @@ describe("levels.js — built-in sandbox room validation & solvability", () => {
       assert.equal(won, true);
     });
   }
+});
+
+const asRows = (level) =>
+  level.tiles.map((row) => row.map((t) => (t === "wall" ? "#" : ".")).join(""));
+
+describe("levels.js — resizeLevel", () => {
+  it("growing a bordered room moves the border outward instead of walling off new cells", () => {
+    const grown = resizeLevel(createEmptyLevel(5, 4), 7, 5);
+    assert.deepEqual(asRows(grown), ["#######", "#.....#", "#.....#", "#.....#", "#######"]);
+    assert.equal(validateLevel(grown).valid, true);
+  });
+
+  it("shrinking keeps the border and drops blocks/sockets that no longer fit", () => {
+    const room = DEFAULT_LEVELS[0]; // blocks at (1,1) & (3,1), socket at (3,2)
+    const shrunk = resizeLevel(room, 4, 3);
+    assert.deepEqual(asRows(shrunk), ["####", "#..#", "####"]);
+    assert.deepEqual(shrunk.blocks.map((b) => [b.x, b.y]), [[1, 1]]);
+    assert.deepEqual(shrunk.sockets, []);
+    assert.equal(validateLevel(shrunk).valid, true);
+  });
+
+  it("keeps interior walls, blocks and sockets in place when growing", () => {
+    const room = DEFAULT_LEVELS[5];
+    const grown = resizeLevel(room, 8, 6);
+    assert.equal(grown.tiles[2][2], "wall");
+    assert.deepEqual(grown.blocks, room.blocks);
+    assert.deepEqual(grown.sockets, room.sockets);
+    assert.equal(validateLevel(grown).valid, true);
+  });
+});
+
+describe("levels.js — nextFreeRoomId", () => {
+  it("returns the lowest unused two-digit id", () => {
+    assert.equal(nextFreeRoomId([{ id: "01" }, { id: "02" }, { id: "04" }]), "03");
+    assert.equal(nextFreeRoomId([{ id: "01" }, { id: "02" }]), "03");
+    assert.equal(nextFreeRoomId([]), "01");
+  });
 });

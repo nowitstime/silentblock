@@ -14,6 +14,11 @@
   box-sizing: border-box;
 }
 
+/* Keep the `hidden` attribute authoritative over component display rules (e.g. .btn) */
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;

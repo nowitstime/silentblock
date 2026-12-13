@@ -38,6 +38,79 @@ export function createEmptyLevel(width = 5, height = 5, id = "01", name = "Untit
 }
 
 /**
+ * Return a resized copy of a room. The outer edge rows/columns travel with the
+ * resize (so a bordered room stays bordered and grows/shrinks its interior),
+ * newly exposed cells become floor (or wall on the new border), and blocks or
+ * sockets that fall outside the room or onto a wall are dropped.
+ */
+export function resizeLevel(level, newWidth, newHeight) {
+  const oldW = level.width;
+  const oldH = level.height;
+  const newW = Math.max(1, Math.floor(newWidth));
+  const newH = Math.max(1, Math.floor(newHeight));
+
+  // Map a new coordinate to the old coordinate it inherits from, or null for a fresh cell.
+  const srcCoord = (n, oldSize, newSize) => {
+    if (n === newSize - 1) return oldSize - 1; // far edge follows the old far edge
+    if (n < oldSize - 1) return n; // unchanged interior / near edge
+    return null; // newly exposed cell
+  };
+  // Map an old coordinate to its new position, or null if it no longer fits.
+  const dstCoord = (o, oldSize, newSize) => {
+    if (o === oldSize - 1) return newSize - 1;
+    if (o < newSize - 1) return o;
+    return null;
+  };
+
+  const tiles = Array.from({ length: newH }, (_, y) =>
+    Array.from({ length: newW }, (_, x) => {
+      const sx = srcCoord(x, oldW, newW);
+      const sy = srcCoord(y, oldH, newH);
+      if (sx !== null && sy !== null) return level.tiles[sy][sx];
+      // Fresh cell: extend the edge row/column it sits on, otherwise open floor.
+      if (sy !== null && (sy === 0 || sy === oldH - 1)) return level.tiles[sy][oldW - 1];
+      if (sx !== null && (sx === 0 || sx === oldW - 1)) return level.tiles[oldH - 1][sx];
+      return TILES.FLOOR;
+    })
+  );
+
+  const relocate = (items) => {
+    const seen = new Set();
+    const out = [];
+    for (const item of items) {
+      const x = dstCoord(item.x, oldW, newW);
+      const y = dstCoord(item.y, oldH, newH);
+      if (x === null || y === null || tiles[y][x] !== TILES.FLOOR) continue;
+      const key = `${x},${y}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ ...item, x, y });
+    }
+    return out;
+  };
+
+  return {
+    ...level,
+    width: newW,
+    height: newH,
+    tiles,
+    sockets: relocate(level.sockets),
+    blocks: relocate(level.blocks),
+  };
+}
+
+/**
+ * Pick the lowest two-digit room id ("01", "02", ...) not already used.
+ */
+export function nextFreeRoomId(rooms) {
+  const used = new Set(rooms.map((r) => String(r.id)));
+  for (let n = 1; ; n++) {
+    const id = String(n).padStart(2, "0");
+    if (!used.has(id)) return id;
+  }
+}
+
+/**
  * Deep-clone and normalize a raw room object into the canonical structured format.
  */
 export function normalizeLevel(raw, fallbackIndex = 0) {

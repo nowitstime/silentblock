@@ -15,7 +15,8 @@ import { GLYPHS } from "./constants.js";
  * - resultBox (optional, default "inherit"): "inherit" | "rounded" | "sharp"
  *   ("inherit" uses the moving block's box, or the target's when ctx.inheritBox === "target")
  *
- * When multiple recipes match a collision, the rule with the highest specificity score wins.
+ * When multiple recipes match a collision, the rule with the highest specificity score wins;
+ * on a tie, the rule listed first wins.
  */
 export const DEFAULT_RECIPES = Object.freeze([
   Object.freeze({
