@@ -18,6 +18,7 @@ tmp/
 # Dependencies & build output (if introduced later)
 node_modules/
 dist/
+_site/
 coverage/
 .env
 .env.local
