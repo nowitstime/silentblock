@@ -28,8 +28,20 @@ function isEditableTarget(target) {
   );
 }
 
+function swipeDirection(dx, dy, threshold) {
+  const absX = Math.abs(dx);
+  const absY = Math.abs(dy);
+  if (Math.max(absX, absY) < threshold) return null;
+  if (absX >= absY) return dx > 0 ? "right" : "left";
+  return dy > 0 ? "down" : "up";
+}
+
 /**
  * Unified mobile touch-swipe + desktop keyboard controller.
+ *
+ * A swipe fires the moment the finger (or mouse drag) crosses `swipeThreshold`,
+ * not when it lifts, so the board starts moving mid-gesture. One gesture makes
+ * one move; a quick flick that never reported a move event still fires on lift.
  */
 export function createInputController({
   element,
@@ -37,78 +49,74 @@ export function createInputController({
   onUndo,
   onReset,
   isEnabled = () => true,
-  swipeThreshold = 24,
+  swipeThreshold = 22,
 }) {
-  let touchStartX = 0;
-  let touchStartY = 0;
-  let trackingTouch = false;
+  // Shared gesture tracking for touch and mouse drag.
+  let gesture = null; // { x, y, fired }
+
+  const beginGesture = (x, y) => {
+    gesture = { x, y, fired: false };
+  };
+
+  const updateGesture = (x, y, threshold) => {
+    if (!gesture || gesture.fired) return;
+    const dir = swipeDirection(x - gesture.x, y - gesture.y, threshold);
+    if (!dir) return;
+    gesture.fired = true;
+    if (isEnabled()) onDirection?.(dir);
+  };
+
+  const endGesture = (x, y, threshold) => {
+    if (gesture && x !== undefined) updateGesture(x, y, threshold);
+    gesture = null;
+  };
 
   const handleTouchStart = (e) => {
-    if (!isEnabled() || e.touches.length !== 1) return;
+    if (!isEnabled() || e.touches.length !== 1) {
+      gesture = null;
+      return;
+    }
     const touch = e.touches[0];
-    touchStartX = touch.clientX;
-    touchStartY = touch.clientY;
-    trackingTouch = true;
+    beginGesture(touch.clientX, touch.clientY);
   };
 
   const handleTouchMove = (e) => {
-    if (!trackingTouch) return;
+    if (!gesture) return;
     e.preventDefault();
+    const touch = e.touches[0];
+    if (touch) updateGesture(touch.clientX, touch.clientY, swipeThreshold);
   };
 
   const handleTouchEnd = (e) => {
-    if (!trackingTouch) return;
-    trackingTouch = false;
-    if (!isEnabled() || e.changedTouches.length === 0) return;
-
+    if (!gesture) return;
     const touch = e.changedTouches[0];
-    const dx = touch.clientX - touchStartX;
-    const dy = touch.clientY - touchStartY;
-    const absX = Math.abs(dx);
-    const absY = Math.abs(dy);
-
-    if (Math.max(absX, absY) < swipeThreshold) return;
-
-    if (absX >= absY) {
-      onDirection?.(dx > 0 ? "right" : "left");
-    } else {
-      onDirection?.(dy > 0 ? "down" : "up");
-    }
+    endGesture(touch?.clientX, touch?.clientY, swipeThreshold);
   };
 
   const handleTouchCancel = () => {
-    trackingTouch = false;
+    gesture = null;
   };
 
-  // Optional mouse drag swipe on desktop play surface
+  // Mouse drag swipe on desktop play surface (slightly larger threshold so
+  // clicks with a little wobble do not count).
+  const mouseThreshold = swipeThreshold + 8;
   let mouseDown = false;
-  let mouseStartX = 0;
-  let mouseStartY = 0;
 
   const handleMouseDown = (e) => {
     if (!isEnabled() || e.button !== 0) return;
     mouseDown = true;
-    mouseStartX = e.clientX;
-    mouseStartY = e.clientY;
+    beginGesture(e.clientX, e.clientY);
+  };
+
+  const handleMouseMove = (e) => {
+    if (!mouseDown) return;
+    updateGesture(e.clientX, e.clientY, mouseThreshold);
   };
 
   const handleMouseUp = (e) => {
     if (!mouseDown) return;
     mouseDown = false;
-    if (!isEnabled()) return;
-
-    const dx = e.clientX - mouseStartX;
-    const dy = e.clientY - mouseStartY;
-    const absX = Math.abs(dx);
-    const absY = Math.abs(dy);
-
-    if (Math.max(absX, absY) < swipeThreshold + 8) return;
-
-    if (absX >= absY) {
-      onDirection?.(dx > 0 ? "right" : "left");
-    } else {
-      onDirection?.(dy > 0 ? "down" : "up");
-    }
+    endGesture(e.clientX, e.clientY, mouseThreshold);
   };
 
   const handleKeyDown = (e) => {
@@ -127,7 +135,8 @@ export function createInputController({
     const dir = KEY_TO_DIRECTION[e.code] || KEY_TO_DIRECTION[e.key];
     if (dir) {
       e.preventDefault();
-      onDirection?.(dir);
+      // Held keys auto-repeat; in a sliding puzzle that only causes accidental moves.
+      if (!e.repeat) onDirection?.(dir);
       return;
     }
 
@@ -135,7 +144,7 @@ export function createInputController({
     if (lower === "z" || e.key === "Backspace") {
       e.preventDefault();
       onUndo?.();
-    } else if (lower === "r") {
+    } else if (lower === "r" && !e.repeat) {
       e.preventDefault();
       onReset?.();
     }
@@ -146,6 +155,7 @@ export function createInputController({
   element.addEventListener("touchend", handleTouchEnd, { passive: true });
   element.addEventListener("touchcancel", handleTouchCancel, { passive: true });
   element.addEventListener("mousedown", handleMouseDown);
+  window.addEventListener("mousemove", handleMouseMove);
   window.addEventListener("mouseup", handleMouseUp);
   window.addEventListener("keydown", handleKeyDown);
 
@@ -156,6 +166,7 @@ export function createInputController({
       element.removeEventListener("touchend", handleTouchEnd);
       element.removeEventListener("touchcancel", handleTouchCancel);
       element.removeEventListener("mousedown", handleMouseDown);
+      window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
       window.removeEventListener("keydown", handleKeyDown);
     },
