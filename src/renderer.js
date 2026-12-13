@@ -492,12 +492,16 @@ export class BoardRenderer {
       const mergeEv = mergeByResultId.get(block.id);
       if (mergeEv) {
         if (rawProgress < movePhaseEnd) {
-          // Draw stationary target block first, then moving block sliding into it
+          // Draw the target block first (sliding too if it moved this turn),
+          // then the moving block sliding into it
+          const targetMove = moveByBlockId.get(mergeEv.targetId);
+          const targetFromX = targetMove ? targetMove.fromX : mergeEv.toX;
+          const targetFromY = targetMove ? targetMove.fromY : mergeEv.toY;
           drawBlock(
             ctx,
             {
-              x: mergeEv.toX,
-              y: mergeEv.toY,
+              x: targetFromX + (mergeEv.toX - targetFromX) * moveT,
+              y: targetFromY + (mergeEv.toY - targetFromY) * moveT,
               box: mergeEv.targetBox,
               glyph: mergeEv.targetGlyph,
             },
