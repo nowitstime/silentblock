@@ -65,7 +65,7 @@ describe("rules.js — editable rulesets", () => {
   });
 
   it("splitPack accepts legacy room arrays and { rules, rooms } packs", () => {
-    assert.deepEqual(splitPack([{ id: "01" }]), { rooms: [{ id: "01" }], rules: null });
+    assert.deepEqual(splitPack([{ id: "01" }]), { rooms: [{ id: "01" }], rules: null, rulesets: null });
     const pack = splitPack({ rules: { physics: { sharpSteps: 2 } }, rooms: [] });
     assert.equal(pack.rules.physics.sharpSteps, 2);
     assert.equal(splitPack({ id: "01" }), null);
@@ -184,5 +184,62 @@ describe("dot shapes preset", () => {
     assert.equal(pair(GLYPHS.DOT2H, GLYPHS.DOT, col, "down"), GLYPHS.DOT3L);
     assert.equal(pair(GLYPHS.DOT2H, GLYPHS.DOT2H, col, "down"), GLYPHS.DOT4);
     assert.equal(pair(GLYPHS.DOT3L, GLYPHS.DOT, row, "right"), GLYPHS.DOT4);
+  });
+});
+
+describe("rules.js — named rulesets", async () => {
+  const {
+    activeRuleset,
+    buildPack,
+    createRulesetLibrary,
+    normalizeRulesetLibrary,
+    uniqueRulesetId,
+    uniqueRulesetName,
+    RULE_PRESETS,
+  } = await import("../src/rules.js");
+
+  it("creates a one-ruleset library from plain rules", () => {
+    const lib = createRulesetLibrary();
+    assert.equal(lib.sets.length, 1);
+    assert.equal(activeRuleset(lib).id, lib.active);
+  });
+
+  it("normalizes saved libraries: drops junk, fixes duplicate ids and names, keeps a valid active id", () => {
+    const lib = normalizeRulesetLibrary({
+      active: "missing",
+      sets: [
+        { id: "a", name: "Same", rules: RULE_PRESETS.shapes.rules },
+        { id: "a", name: "Same", rules: RULE_PRESETS.counting.rules },
+        null,
+        { id: "x", name: "No rules" },
+      ],
+    });
+    assert.equal(lib.sets.length, 2);
+    assert.notEqual(lib.sets[0].id, lib.sets[1].id);
+    assert.notEqual(lib.sets[0].name, lib.sets[1].name);
+    assert.equal(lib.active, lib.sets[0].id);
+    assert.equal(normalizeRulesetLibrary(null).sets.length, 1);
+  });
+
+  it("makes unique ids and names", () => {
+    const sets = [{ id: "dot-shapes", name: "Dot shapes" }];
+    assert.equal(uniqueRulesetId(sets, "Dot shapes"), "dot-shapes-2");
+    assert.equal(uniqueRulesetName(sets, "Dot shapes"), "Dot shapes 2");
+  });
+
+  it("round-trips packs with several rulesets, keeping the active rules at pack.rules", () => {
+    const lib = normalizeRulesetLibrary({
+      active: "count",
+      sets: [
+        { id: "shapes", name: "Shapes", rules: RULE_PRESETS.shapes.rules },
+        { id: "count", name: "Count", rules: RULE_PRESETS.counting.rules },
+      ],
+    });
+    const pack = JSON.parse(JSON.stringify(buildPack(lib, [{ id: "01" }])));
+    assert.deepEqual(pack.rules, activeRuleset(lib).rules);
+    const back = splitPack(pack);
+    assert.equal(back.rulesets.sets.length, 2);
+    assert.equal(back.rulesets.active, "count");
+    assert.deepEqual(back.rules, activeRuleset(lib).rules);
   });
 });

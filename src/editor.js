@@ -1,10 +1,7 @@
 import {
-  BOXES,
   DEFAULT_THEME,
   DIRECTIONS,
-  GLYPHS,
   GLYPH_META,
-  SOCKET_BOXES,
   STORAGE_KEYS,
   THEMES,
   TILES,
@@ -28,15 +25,23 @@ import {
   RESULT_BOX_OPTIONS,
   RULE_PRESETS,
   RULE_BOX_OPTIONS,
+  activeRuleset,
+  buildPack,
   createDefaultRules,
+  createRulesetLibrary,
+  normalizeRulesetLibrary,
+  uniqueRulesetId,
+  uniqueRulesetName,
   normalizeRecipe,
   normalizeRules,
   splitPack,
   toStepOptions,
   validateRules,
 } from "./rules.js";
-import { BoardRenderer, drawGlyphIcon, setMotionScale } from "./renderer.js";
-import { randomWinRate, solveLevel } from "./solver.js";
+import { BoardRenderer, setMotionScale } from "./renderer.js";
+import { eraseAt, eraseLayerAt, pickStampAt } from "./brush.js";
+import { createBrushPanel } from "./editor-brush.js";
+import { createSolverClient } from "./solver-client.js";
 
 function applyDocumentTheme(themeId) {
   const theme = getTheme(themeId);
@@ -103,19 +108,32 @@ function saveRooms(rooms) {
   }
 }
 
-function loadSavedRules() {
+/**
+ * Load the named-ruleset library. Older saves only have a single ruleset under
+ * EDITOR_RULES; that becomes the library's "Main" ruleset.
+ */
+function loadSavedLibrary() {
+  let legacy = null;
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.EDITOR_RULES);
-    if (raw) return normalizeRules(JSON.parse(raw));
+    if (raw) legacy = normalizeRules(JSON.parse(raw));
   } catch {
     // Ignore corrupt localStorage and fall back to defaults
   }
-  return createDefaultRules();
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.EDITOR_RULESETS);
+    if (raw) return normalizeRulesetLibrary(JSON.parse(raw), legacy ?? createDefaultRules());
+  } catch {
+    // Ignore corrupt localStorage and fall back to defaults
+  }
+  return createRulesetLibrary(legacy ?? createDefaultRules());
 }
 
-function saveRules(nextRules) {
+/** Save every ruleset, and the active one where the game reads it. */
+function saveLibrary() {
   try {
-    localStorage.setItem(STORAGE_KEYS.EDITOR_RULES, JSON.stringify(nextRules));
+    localStorage.setItem(STORAGE_KEYS.EDITOR_RULESETS, JSON.stringify(library));
+    localStorage.setItem(STORAGE_KEYS.EDITOR_RULES, JSON.stringify(activeRuleset(library).rules));
   } catch {
     // Ignore quota errors
   }
@@ -160,6 +178,24 @@ const playtestBannerEl = document.getElementById("playtest-banner");
 
 const checkSolvableBtn = document.getElementById("check-solvable-btn");
 const replaySolutionBtn = document.getElementById("replay-solution-btn");
+const stepPrevBtn = document.getElementById("step-prev-btn");
+const stepNextBtn = document.getElementById("step-next-btn");
+const stepInfoEl = document.getElementById("step-info");
+const solutionControlsEl = document.getElementById("solution-controls");
+const solverStatsEl = document.getElementById("solver-stats");
+const solverCancelBtn = document.getElementById("solver-cancel-btn");
+const solverProgressEl = document.getElementById("solver-progress");
+const solverProgressTextEl = document.getElementById("solver-progress-text");
+const solverBarFillEl = document.getElementById("solver-bar-fill");
+const solverRulesetSelectEl = document.getElementById("solver-ruleset-select");
+const compareRulesetsEl = document.getElementById("compare-rulesets");
+const captureStartBtn = document.getElementById("capture-start-btn");
+const rulesetSelectEl = document.getElementById("ruleset-select");
+const rulesetNameInput = document.getElementById("ruleset-name-input");
+const rulesetDupBtn = document.getElementById("ruleset-dup-btn");
+const rulesetNewBtn = document.getElementById("ruleset-new-btn");
+const rulesetDelBtn = document.getElementById("ruleset-del-btn");
+const presetNewBtn = document.getElementById("preset-new-btn");
 const solverResultEl = document.getElementById("solver-result");
 
 const roomIdInput = document.getElementById("room-id-input");
@@ -169,8 +205,6 @@ const heightSelect = document.getElementById("room-height-select");
 const borderWallsBtn = document.getElementById("border-walls-btn");
 const clearInteriorBtn = document.getElementById("clear-interior-btn");
 
-const blockGlyphGridEl = document.getElementById("block-glyph-grid");
-const socketGlyphGridEl = document.getElementById("socket-glyph-grid");
 const exportRoomBtn = document.getElementById("export-room-btn");
 const exportAllBtn = document.getElementById("export-all-btn");
 const copyJsonBtn = document.getElementById("copy-json-btn");
@@ -216,14 +250,10 @@ for (let n = 3; n <= 12; n++) {
 // Editor State
 let activeThemeId = applyDocumentTheme(loadInitialTheme());
 let rooms = loadSavedRooms();
-let rules = loadSavedRules();
+let library = loadSavedLibrary();
+let rules = activeRuleset(library).rules;
 let selectedIndex = 0;
 
-let activeTool = "block"; // "floor" | "wall" | "block" | "erase-block" | "socket" | "erase-socket"
-let brushBlockBox = BOXES.ROUNDED;
-let brushBlockGlyph = GLYPHS.DOT;
-let brushSocketBox = SOCKET_BOXES.ANY;
-let brushSocketGlyph = GLYPHS.HLINE;
 
 let isPlaytest = false;
 let playState = null;
@@ -235,6 +265,8 @@ let playMoveCount = 0;
 
 let lastSolution = null;
 let autoPlayTimers = [];
+// Move index where playtest left the solution path (Infinity while still on it)
+let solutionDivergeAt = Infinity;
 
 const renderer = new BoardRenderer(canvasEl, {
   themeId: activeThemeId,
@@ -243,6 +275,18 @@ const renderer = new BoardRenderer(canvasEl, {
   showCoords: false,
   ghostOuterWalls: true,
 });
+
+// Brush: tools, options, recent brushes and their shortcuts live in editor-brush.js
+const brushPanel = createBrushPanel({
+  getThemeId: () => activeThemeId,
+  isEnabled: () => !isPlaytest,
+  onChange: () => {
+    renderer.setHoverPreview(brushPanel.stamp());
+    canvasEl.dataset.tool = brushPanel.brush.tool;
+  },
+});
+renderer.setHoverPreview(brushPanel.stamp());
+canvasEl.dataset.tool = brushPanel.brush.tool;
 
 function currentRoom() {
   return rooms[selectedIndex];
@@ -274,101 +318,10 @@ function renderThemePills() {
       renderer.setTheme(activeThemeId);
       updatePlayPackLink();
       renderThemePills();
-      updateToolButtons();
+      brushPanel.refresh();
     });
     themePillsEl.appendChild(btn);
   }
-}
-
-function buildGlyphButtons(container, getSelected, onSelect) {
-  container.innerHTML = "";
-  for (const meta of GLYPH_META) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `btn btn-sm${getSelected() === meta.id ? " is-active" : ""}`;
-    btn.title = meta.label;
-    btn.setAttribute("aria-label", meta.label);
-    const icon = document.createElement("canvas");
-    icon.className = "glyph-icon";
-    const selected = getSelected() === meta.id;
-    const styles = getComputedStyle(document.documentElement);
-    const color = (selected ? styles.getPropertyValue("--accent-text") : styles.getPropertyValue("--text")).trim() || "#111";
-    drawGlyphIcon(icon, meta.id, color, 22);
-    btn.appendChild(icon);
-    btn.addEventListener("click", () => {
-      onSelect(meta.id);
-      updateToolButtons();
-    });
-    container.appendChild(btn);
-  }
-}
-
-function updateToolButtons() {
-  document.querySelectorAll("[data-tool]").forEach((btn) => {
-    btn.classList.toggle("is-active", btn.dataset.tool === activeTool);
-  });
-  document.querySelectorAll("[data-block-box]").forEach((btn) => {
-    btn.classList.toggle("is-active", btn.dataset.blockBox === brushBlockBox);
-  });
-  document.querySelectorAll("[data-socket-box]").forEach((btn) => {
-    btn.classList.toggle("is-active", btn.dataset.socketBox === brushSocketBox);
-  });
-  buildGlyphButtons(
-    blockGlyphGridEl,
-    () => brushBlockGlyph,
-    (glyph) => {
-      brushBlockGlyph = glyph;
-      activeTool = "block";
-    },
-  );
-  buildGlyphButtons(
-    socketGlyphGridEl,
-    () => brushSocketGlyph,
-    (glyph) => {
-      brushSocketGlyph = glyph;
-      activeTool = "socket";
-    },
-  );
-  renderBrushDock();
-}
-
-// Phone brush dock: box choices + a scrollable glyph strip for the active layer.
-const dockBoxEl = document.getElementById("dock-box");
-const dockGlyphsEl = document.getElementById("dock-glyphs");
-
-function renderBrushDock() {
-  const socketMode = activeTool === "socket" || activeTool === "erase-socket";
-  const blockMode = !socketMode;
-  dockBoxEl.innerHTML = "";
-  const boxes = socketMode
-    ? [["any", "Any"], ["rounded", "Round"], ["sharp", "Sharp"]]
-    : [["rounded", "Round"], ["sharp", "Sharp"]];
-  for (const [id, label] of boxes) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "dock-btn";
-    btn.textContent = label;
-    const active = socketMode ? brushSocketBox === id : brushBlockBox === id;
-    btn.classList.toggle("is-active", active);
-    btn.addEventListener("click", () => {
-      if (socketMode) brushSocketBox = id;
-      else brushBlockBox = id;
-      activeTool = socketMode ? "socket" : "block";
-      updateToolButtons();
-    });
-    dockBoxEl.appendChild(btn);
-  }
-  const usesGlyph = ["block", "socket"].includes(activeTool) || blockMode;
-  dockGlyphsEl.classList.toggle("is-muted", !["block", "socket"].includes(activeTool));
-  buildGlyphButtons(
-    dockGlyphsEl,
-    () => (socketMode ? brushSocketGlyph : brushBlockGlyph),
-    (glyph) => {
-      if (socketMode) brushSocketGlyph = glyph;
-      else brushBlockGlyph = glyph;
-      activeTool = socketMode ? "socket" : usesGlyph ? "block" : activeTool;
-    },
-  );
 }
 
 function renderRoomList() {
@@ -378,6 +331,8 @@ function renderRoomList() {
     btn.type = "button";
     btn.className = `room-item${idx === selectedIndex ? " is-selected" : ""}`;
     btn.innerHTML = `<span><span class="room-item-id">${escapeHtml(room.id)}</span>${escapeHtml(room.name || "")}</span><span class="room-item-meta">${room.width}×${room.height}</span>`;
+    const result = cachedResult(room);
+    if (result) btn.appendChild(renderBadges(statBadges(result), "room-badges"));
     btn.addEventListener("click", () => {
       if (isPlaytest) exitPlaytest();
       selectedIndex = idx;
@@ -389,6 +344,7 @@ function renderRoomList() {
     roomListEl.appendChild(btn);
   });
 
+  renderCheckAll();
   moveUpBtn.disabled = selectedIndex <= 0;
   moveDownBtn.disabled = selectedIndex >= rooms.length - 1;
   delRoomBtn.disabled = rooms.length <= 1;
@@ -419,7 +375,7 @@ let undoHistory = [];
 let redoHistory = [];
 
 function snapshotPack() {
-  return { rooms: JSON.stringify(rooms), rules: JSON.stringify(rules), selectedIndex };
+  return { rooms: JSON.stringify(rooms), library: JSON.stringify(library), selectedIndex };
 }
 
 function updateHistoryButtons() {
@@ -439,10 +395,12 @@ function restoreSnapshot(snap) {
   if (isPlaytest) exitPlaytest();
   rooms = JSON.parse(snap.rooms);
   selectedIndex = Math.min(snap.selectedIndex, rooms.length - 1);
-  if (snap.rules) {
-    rules = normalizeRules(JSON.parse(snap.rules));
-    saveRules(rules);
+  if (snap.library) {
+    library = normalizeRulesetLibrary(JSON.parse(snap.library));
+    rules = activeRuleset(library).rules;
+    saveLibrary();
     renderRulesPanel();
+    renderRulesetControls();
     clearCheckAll();
   }
   syncFormFromRoom();
@@ -469,6 +427,7 @@ function renderBoard() {
     renderer.setState(playState);
     stageInfoEl.textContent = `Moves: ${playMoveCount}`;
     playUndoBtn.disabled = playUndoStack.length === 0;
+    captureStartBtn.disabled = playMoveCount === 0;
   } else {
     const room = currentRoom();
     renderer.setState(createInitialState(room));
@@ -490,11 +449,38 @@ function commitRoomEdit() {
   renderBoard();
 }
 
+/**
+ * Show the solver's verdict for the selected room under the active rules.
+ * Results are cached by room content + rules, so an edit hides a stale result
+ * and undoing the edit brings it straight back.
+ */
 function clearSolverOutput() {
-  lastSolution = null;
-  replaySolutionBtn.disabled = true;
-  solverResultEl.textContent =
-    'Click "Check Solvable" to find the shortest move sequence or detect dead rooms.';
+  const room = currentRoom();
+  const result = room ? cachedResult(room) : null;
+  lastSolution = result && result.status === "solvable" && result.moves.length > 0 ? result : null;
+  if (!result) {
+    solverResultEl.textContent = '"Analyze Room" finds the shortest solution and measures how the room plays.';
+    solverStatsEl.hidden = true;
+  } else {
+    solverResultEl.textContent = describeResult(result);
+    solverStatsEl.hidden = false;
+    solverStatsEl.innerHTML = "";
+    solverStatsEl.appendChild(renderBadges(statBadges(result), "stat-row"));
+    const firstMoves = result.stats?.firstMoves;
+    if (firstMoves) {
+      const row = document.createElement("div");
+      row.className = "first-moves";
+      row.append("First move: ");
+      for (const [dir, verdict] of Object.entries(firstMoves)) {
+        const chip = document.createElement("span");
+        chip.className = `first-move is-${verdict}`;
+        chip.textContent = `${DIRECTIONS[dir].arrow} ${verdict === "win" ? "can win" : verdict}`;
+        row.appendChild(chip);
+      }
+      solverStatsEl.appendChild(row);
+    }
+  }
+  updateStepInfo();
 }
 
 function resizeCurrentRoom(newW, newH) {
@@ -507,36 +493,33 @@ function applyPaintAt(tile, forceErase = false) {
   if (!tile || isPlaytest) return;
   const room = currentRoom();
   const { x, y } = tile;
+  const tool = forceErase ? "erase" : brushPanel.brush.tool;
 
-  if (forceErase || activeTool === "erase") {
-    const prevBlocks = room.blocks.length;
-    const prevSockets = room.sockets.length;
-    room.blocks = room.blocks.filter((b) => !(b.x === x && b.y === y));
-    room.sockets = room.sockets.filter((s) => !(s.x === x && s.y === y));
-    if (room.blocks.length !== prevBlocks || room.sockets.length !== prevSockets) {
-      commitRoomEdit();
-    }
+  if (tool === "erase") {
+    // The first non-empty tile of the stroke picks the layer; the rest of the drag
+    // erases only that layer, so wiping blocks never strips the sockets beneath.
+    strokeEraseLayer ??= eraseLayerAt(room, x, y);
+    if (strokeEraseLayer && eraseAt(room, x, y, strokeEraseLayer)) commitRoomEdit();
     return;
   }
 
-  if (activeTool === "wall") {
+  const stamp = brushPanel.stamp();
+  if (tool === "wall") {
     room.tiles[y][x] = TILES.WALL;
     room.blocks = room.blocks.filter((b) => !(b.x === x && b.y === y));
     room.sockets = room.sockets.filter((s) => !(s.x === x && s.y === y));
-  } else if (activeTool === "floor") {
+  } else if (tool === "floor") {
     room.tiles[y][x] = TILES.FLOOR;
-  } else if (activeTool === "block") {
+  } else if (tool === "block") {
     room.tiles[y][x] = TILES.FLOOR;
     room.blocks = room.blocks.filter((b) => !(b.x === x && b.y === y));
-    room.blocks.push({ x, y, box: brushBlockBox, glyph: brushBlockGlyph });
-  } else if (activeTool === "erase-block") {
-    room.blocks = room.blocks.filter((b) => !(b.x === x && b.y === y));
-  } else if (activeTool === "socket") {
+    room.blocks.push({ x, y, box: stamp.box, glyph: stamp.glyph });
+  } else if (tool === "socket") {
     room.tiles[y][x] = TILES.FLOOR;
     room.sockets = room.sockets.filter((s) => !(s.x === x && s.y === y));
-    room.sockets.push({ x, y, glyph: brushSocketGlyph, box: brushSocketBox });
-  } else if (activeTool === "erase-socket") {
-    room.sockets = room.sockets.filter((s) => !(s.x === x && s.y === y));
+    room.sockets.push({ x, y, glyph: stamp.glyph, box: stamp.box });
+  } else {
+    return;
   }
 
   commitRoomEdit();
@@ -552,15 +535,19 @@ function enterPlaytest() {
   playMoveCount = 0;
 
   renderer.setHoverTile(null);
+  document.body.classList.add("is-playtest");
   modeBadgeEl.textContent = "Playtest";
   modeBadgeEl.classList.add("is-play");
   togglePlaytestBtn.textContent = "Back to Edit";
   playUndoBtn.hidden = false;
   playResetBtn.hidden = false;
+  captureStartBtn.hidden = false;
+  solutionDivergeAt = Infinity;
   editUndoBtn.hidden = true;
   editRedoBtn.hidden = true;
   playtestBannerEl.hidden = true;
   renderBoard();
+  updateStepInfo();
 }
 
 function exitPlaytest() {
@@ -571,15 +558,19 @@ function exitPlaytest() {
   playQueuedDirs = [];
   playMoveCount = 0;
 
+  document.body.classList.remove("is-playtest");
   modeBadgeEl.textContent = "Edit Mode";
   modeBadgeEl.classList.remove("is-play");
   togglePlaytestBtn.textContent = "Playtest";
   playUndoBtn.hidden = true;
   playResetBtn.hidden = true;
+  captureStartBtn.hidden = true;
+  solutionDivergeAt = Infinity;
   editUndoBtn.hidden = false;
   editRedoBtn.hidden = false;
   playtestBannerEl.hidden = true;
   renderBoard();
+  updateStepInfo();
 }
 
 function executePlayDirection(dir) {
@@ -598,9 +589,17 @@ function executePlayDirection(dir) {
     return;
   }
 
+  if (
+    solutionDivergeAt === Infinity &&
+    (!lastSolution || lastSolution.moves[playMoveCount] !== dir)
+  ) {
+    solutionDivergeAt = playMoveCount;
+  }
   playUndoStack.push(cloneState(prev));
   playState = result.state;
   playMoveCount += 1;
+  captureStartBtn.disabled = false;
+  updateStepInfo();
   playUndoBtn.disabled = false;
   stageInfoEl.textContent = `Moves: ${playMoveCount}`;
 
@@ -624,8 +623,10 @@ function handlePlayUndo() {
   playQueuedDirs = [];
   playState = playUndoStack.pop();
   playMoveCount = Math.max(0, playMoveCount - 1);
+  if (playMoveCount <= solutionDivergeAt) solutionDivergeAt = Infinity;
   playtestBannerEl.hidden = true;
   renderBoard();
+  updateStepInfo();
 }
 
 function handlePlayReset() {
@@ -636,39 +637,91 @@ function handlePlayReset() {
 // Pointer painting in Edit Mode
 let isDraggingPaint = false;
 let dragErase = false;
-let lastPaintedKey = null;
+let lastPaintedTile = null;
 let strokeSnapshot = null;
+let strokeStamp = null;
+let strokeEraseLayer = null;
+
+// Touch gestures (Procreate style): two-finger tap = undo, three-finger tap = redo.
+const TAP_GESTURE_MS = 400;
+const TAP_SLOP_PX = 14;
+const touchPoints = new Map();
+let tapGesture = null; // { start, fingers, moved }
 
 canvasEl.addEventListener("contextmenu", (e) => {
   if (!isPlaytest) e.preventDefault();
 });
 
+/** Drop the stroke in progress, putting the room back as it was before it. */
+function abandonStroke() {
+  if (!isDraggingPaint) return;
+  const snap = strokeSnapshot;
+  isDraggingPaint = false;
+  strokeSnapshot = null;
+  lastPaintedTile = null;
+  if (snap && snap.rooms !== JSON.stringify(rooms)) {
+    rooms = JSON.parse(snap.rooms);
+    commitRoomEdit();
+  }
+}
+
 canvasEl.addEventListener("pointerdown", (e) => {
   if (isPlaytest) return;
+  if (e.pointerType === "touch") {
+    touchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touchPoints.size >= 2) {
+      // A second finger means a gesture, not paint: undo the first finger's dab.
+      abandonStroke();
+      tapGesture = tapGesture
+        ? { ...tapGesture, fingers: Math.max(tapGesture.fingers, touchPoints.size) }
+        : { start: performance.now(), fingers: touchPoints.size, moved: false };
+      return;
+    }
+  }
   if (e.button !== 0 && e.button !== 2) return;
   const tile = renderer.clientToTile(e.clientX, e.clientY);
   if (!tile) return;
-  if (e.altKey || activeTool === "pick") {
-    pickBrushFromTile(tile);
+  if (e.altKey || brushPanel.brush.tool === "pick") {
+    brushPanel.load(pickStampAt(currentRoom(), tile.x, tile.y));
     return;
   }
   isDraggingPaint = true;
   strokeSnapshot = snapshotPack();
   dragErase = e.button === 2;
-  lastPaintedKey = `${tile.x},${tile.y}`;
+  strokeStamp = dragErase ? null : brushPanel.stamp();
+  strokeEraseLayer = null;
+  lastPaintedTile = tile;
   canvasEl.setPointerCapture?.(e.pointerId);
   applyPaintAt(tile, dragErase);
 });
 
+/** Tiles on the line from a to b (inclusive of b, exclusive of a), so fast drags leave no gaps. */
+function tilesBetween(a, b) {
+  const out = [];
+  const steps = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+  for (let i = 1; i <= steps; i++) {
+    const x = Math.round(a.x + ((b.x - a.x) * i) / steps);
+    const y = Math.round(a.y + ((b.y - a.y) * i) / steps);
+    const prev = out[out.length - 1] ?? a;
+    if (prev.x !== x || prev.y !== y) out.push({ x, y });
+  }
+  return out;
+}
+
 canvasEl.addEventListener("pointermove", (e) => {
   if (isPlaytest) return;
+  if (tapGesture) {
+    const start = touchPoints.get(e.pointerId);
+    if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > TAP_SLOP_PX) tapGesture.moved = true;
+    return;
+  }
   const tile = renderer.clientToTile(e.clientX, e.clientY);
-  renderer.setHoverTile(tile);
+  if (e.pointerType !== "touch") renderer.setHoverTile(tile);
   if (!isDraggingPaint || !tile) return;
-  const key = `${tile.x},${tile.y}`;
-  if (key === lastPaintedKey) return;
-  lastPaintedKey = key;
-  applyPaintAt(tile, dragErase);
+  if (lastPaintedTile && tile.x === lastPaintedTile.x && tile.y === lastPaintedTile.y) return;
+  const path = lastPaintedTile ? tilesBetween(lastPaintedTile, tile) : [tile];
+  lastPaintedTile = tile;
+  for (const t of path) applyPaintAt(t, dragErase);
 });
 
 function endPaintStroke() {
@@ -679,15 +732,35 @@ function endPaintStroke() {
     if (undoHistory.length > MAX_HISTORY) undoHistory.shift();
     redoHistory = [];
     updateHistoryButtons();
+    if (strokeStamp) brushPanel.noteUsed(strokeStamp);
   }
   strokeSnapshot = null;
+  strokeStamp = null;
+  strokeEraseLayer = null;
   isDraggingPaint = false;
-  lastPaintedKey = null;
+  lastPaintedTile = null;
   if (changed) commitRoomEdit();
 }
 
-window.addEventListener("pointerup", endPaintStroke);
-window.addEventListener("pointercancel", endPaintStroke);
+function endTouch(e) {
+  if (e.pointerType !== "touch") return;
+  touchPoints.delete(e.pointerId);
+  if (!tapGesture || touchPoints.size > 0) return;
+  const { start, fingers, moved } = tapGesture;
+  tapGesture = null;
+  if (moved || performance.now() - start > TAP_GESTURE_MS || isPlaytest) return;
+  if (fingers >= 3) redoEdit();
+  else undoEdit();
+}
+
+window.addEventListener("pointerup", (e) => {
+  endTouch(e);
+  endPaintStroke();
+});
+window.addEventListener("pointercancel", (e) => {
+  endTouch(e);
+  endPaintStroke();
+});
 
 // Edit-mode undo / redo shortcuts (playtest has its own undo via the input controller)
 window.addEventListener("keydown", (e) => {
@@ -874,66 +947,255 @@ clearInteriorBtn.addEventListener("click", () => {
   commitRoomEdit();
 });
 
-// Tool selection buttons
-document.querySelectorAll("[data-tool]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    activeTool = btn.dataset.tool;
-    updateToolButtons();
-  });
-});
+// Solver: runs in a Web Worker, with progress, Cancel and a per-room result cache
+const solver = createSolverClient();
+const statsCache = new Map();
+const MAX_CACHED_RESULTS = 600;
+let solverBusy = false;
+let cancelRequested = false;
 
-document.querySelectorAll("[data-block-box]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    brushBlockBox = btn.dataset.blockBox;
-    activeTool = "block";
-    updateToolButtons();
-  });
-});
+function statsKey(room, ruleset) {
+  return JSON.stringify([room.width, room.height, room.tiles, room.blocks, room.sockets, ruleset]);
+}
 
-document.querySelectorAll("[data-socket-box]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    brushSocketBox = btn.dataset.socketBox;
-    activeTool = "socket";
-    updateToolButtons();
-  });
-});
+function cachedResult(room, ruleset = rules) {
+  return statsCache.get(statsKey(room, ruleset)) ?? null;
+}
 
-// BFS Solver actions
-checkSolvableBtn.addEventListener("click", () => {
-  const room = currentRoom();
+async function analyzeRoom(room, ruleset, onProgress) {
+  const key = statsKey(room, ruleset);
+  if (statsCache.has(key)) return statsCache.get(key);
+  let result;
   const check = validateLevel(room);
   if (!check.valid) {
-    solverResultEl.textContent = `Invalid room: ${check.errors[0]}`;
-    replaySolutionBtn.disabled = true;
+    result = { status: "invalid", solvable: false, minMoves: null, moves: [], error: check.errors[0], stats: null };
+  } else {
+    result = await solver.analyze(room, toStepOptions(ruleset), { onProgress });
+  }
+  if (result.status === "cancelled") return result;
+  statsCache.set(key, result);
+  if (statsCache.size > MAX_CACHED_RESULTS) statsCache.delete(statsCache.keys().next().value);
+  return result;
+}
+
+const pct = (x) => `${Math.round(x * 100)}%`;
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function describeResult(res) {
+  const st = res.stats;
+  switch (res.status) {
+    case "invalid":
+      return `Invalid room: ${res.error}`;
+    case "no_sockets":
+      return "No sockets placed. Add at least one floor socket to solve.";
+    case "already_solved":
+      return "Already solved at the start (0 moves).";
+    case "unsolvable":
+      return `Unsolvable: all ${res.statesExplored.toLocaleString()} reachable boards checked.`;
+    case "limit_reached":
+      return `No solution within ${res.statesExplored.toLocaleString()} boards (search cap).`;
+    case "solvable": {
+      const arrows = res.moves.map((m) => DIRECTIONS[m].arrow).join(" ");
+      const len = res.minMoves === null ? `${res.moves.length} moves (maybe not the shortest)` : plural(res.minMoves, "move");
+      const partial = st && !st.complete ? " Search cap hit, so dead ends and first moves are unknown." : "";
+      return `Solvable in ${len}: ${arrows}  (${res.statesExplored.toLocaleString()} boards).${partial}`;
+    }
+    default:
+      return res.status;
+  }
+}
+
+/** Short stat badges: [{ text, title, tone: "" | "warn" | "bad" }]. */
+function statBadges(res) {
+  const short = {
+    invalid: "invalid",
+    no_sockets: "no sockets",
+    already_solved: "solved at start",
+    unsolvable: "unsolvable",
+    limit_reached: "search cap",
+    cancelled: "cancelled",
+  };
+  if (res.status !== "solvable") {
+    return [{ text: short[res.status] ?? res.status, title: describeResult(res), tone: "bad" }];
+  }
+  const st = res.stats ?? {};
+  const badges = [];
+  badges.push({
+    text: res.minMoves === null ? `≤${res.moves.length} mv` : `${res.minMoves} mv`,
+    title: "Fewest moves to win",
+    tone: res.minMoves !== null && res.minMoves <= 1 ? "bad" : "",
+  });
+  if (typeof st.randomWinRate === "number") {
+    badges.push({
+      text: `${pct(st.randomWinRate)} rnd`,
+      title: "Random-swipe win rate: how often 30 random swipes clear the room",
+      tone: st.randomWinRate >= 0.6 ? "bad" : st.randomWinRate >= 0.3 ? "warn" : "",
+    });
+  }
+  badges.push({
+    text: st.shortestSolutions == null ? "? sol" : `${st.shortestSolutions} sol`,
+    title: "Distinct shortest solutions. More than 1 can mean an unintended shortcut",
+    tone: st.shortestSolutions > 1 ? "warn" : "",
+  });
+  badges.push({
+    text: st.deadEndRate == null ? "? dead" : `${pct(st.deadEndRate)} dead`,
+    title: "Dead-end rate: share of reachable boards that can no longer be solved",
+    tone: "",
+  });
+  badges.push({
+    text: st.fanOut == null ? "?/4 open" : `${st.fanOut}/4 open`,
+    title: "First-move fan-out: how many of the 4 first moves can still lead to a win",
+    tone: "",
+  });
+  return badges;
+}
+
+function renderBadges(badges, className) {
+  const wrap = document.createElement("span");
+  wrap.className = `stat-badges ${className}`;
+  for (const b of badges) {
+    const el = document.createElement("span");
+    el.className = `stat-badge${b.tone ? ` is-${b.tone}` : ""}`;
+    el.textContent = b.text;
+    el.title = b.title;
+    wrap.appendChild(el);
+  }
+  return wrap;
+}
+
+function setSolverBusy(busy) {
+  solverBusy = busy;
+  checkSolvableBtn.disabled = busy;
+  checkAllBtn.disabled = busy;
+  compareRulesetsEl.disabled = busy || library.sets.length < 2;
+  solverCancelBtn.hidden = !busy;
+  solverProgressEl.hidden = !busy;
+  if (busy) setProgress(null, "Starting…");
+}
+
+function setProgress(fraction, text) {
+  solverProgressEl.classList.toggle("is-indeterminate", fraction === null);
+  solverBarFillEl.style.width = fraction === null ? "" : `${Math.round(fraction * 100)}%`;
+  solverProgressTextEl.textContent = text;
+}
+
+solverCancelBtn.addEventListener("click", () => {
+  cancelRequested = true;
+  solver.cancel();
+});
+
+const cloneRoom = (room) => JSON.parse(JSON.stringify(room));
+
+checkSolvableBtn.addEventListener("click", async () => {
+  if (solverBusy) return;
+  const room = cloneRoom(currentRoom());
+  const ruleset = rules;
+  cancelRequested = false;
+  setSolverBusy(true);
+  const res = await analyzeRoom(room, ruleset, ({ statesExplored, depth }) =>
+    setProgress(null, `Room ${room.id}: ${statesExplored.toLocaleString()} boards explored (depth ${depth})`),
+  );
+  setSolverBusy(false);
+  renderRoomList();
+  clearSolverOutput();
+  renderCheckAll();
+  if (res.status === "cancelled") solverResultEl.textContent = "Analysis cancelled.";
+});
+
+// Check All Rooms (optionally once per ruleset)
+let checkAllVisible = false;
+let checkAllCompare = false;
+
+checkAllBtn.addEventListener("click", async () => {
+  if (solverBusy) return;
+  const compare = compareRulesetsEl.checked && library.sets.length > 1;
+  const sets = compare ? library.sets.slice() : [activeRuleset(library)];
+  const jobs = [];
+  for (const set of sets) for (const room of rooms) jobs.push({ set, room: cloneRoom(room) });
+  checkAllVisible = true;
+  checkAllCompare = compare;
+  cancelRequested = false;
+  setSolverBusy(true);
+  const started = performance.now();
+  let done = 0;
+  for (const { set, room } of jobs) {
+    if (cancelRequested) break;
+    const label = `${compare ? `${set.name} · ` : ""}Room ${room.id} (${done + 1}/${jobs.length})`;
+    setProgress(done / jobs.length, label);
+    const res = await analyzeRoom(room, set.rules, ({ statesExplored }) =>
+      setProgress(done / jobs.length, `${label}: ${statesExplored.toLocaleString()} boards`),
+    );
+    if (res.status === "cancelled") break;
+    done += 1;
+    renderCheckAll();
+    renderRoomList();
+  }
+  setSolverBusy(false);
+  clearSolverOutput();
+  renderCheckAll();
+  const secs = ((performance.now() - started) / 1000).toFixed(1);
+  checkAllResultEl.dataset.summary =
+    done < jobs.length ? `Cancelled after ${done} of ${jobs.length} checks.` : `Checked ${plural(jobs.length, "room")} in ${secs} s.`;
+  renderCheckAll();
+});
+
+function selectRoom(idx) {
+  if (isPlaytest) exitPlaytest();
+  selectedIndex = idx;
+  clearSolverOutput();
+  syncFormFromRoom();
+  renderRoomList();
+  renderBoard();
+}
+
+// Watch, and step through, the shortest solution (uses playtest mode)
+function updateStepInfo() {
+  if (!lastSolution) {
+    solutionControlsEl.hidden = true;
     return;
   }
+  solutionControlsEl.hidden = false;
+  const moves = lastSolution.moves;
+  const at = isPlaytest ? playMoveCount : 0;
+  const offPath = isPlaytest && solutionDivergeAt !== Infinity;
+  stepInfoEl.innerHTML = "";
+  const seq = document.createElement("span");
+  seq.className = "sol-moves";
+  moves.forEach((m, i) => {
+    const el = document.createElement("span");
+    const state = offPath ? "" : i < at ? " is-done" : i === at ? " is-next" : "";
+    el.className = `sol-move${state}`;
+    el.textContent = DIRECTIONS[m].arrow;
+    seq.appendChild(el);
+  });
+  const note = document.createElement("span");
+  note.className = "status-msg";
+  if (offPath) note.textContent = `Off the solution at move ${solutionDivergeAt + 1}. Step back to rejoin.`;
+  else if (at >= moves.length) note.textContent = `Solved in ${plural(moves.length, "move")}.`;
+  else note.textContent = `Move ${at} of ${moves.length}`;
+  stepInfoEl.append(seq, note);
+  stepPrevBtn.disabled = !isPlaytest || playMoveCount === 0;
+  stepNextBtn.disabled = offPath || (isPlaytest && playMoveCount + playQueuedDirs.length >= moves.length);
+}
 
-  const res = solveLevel(room, toStepOptions(rules));
-  lastSolution = res;
+stepNextBtn.addEventListener("click", () => {
+  if (!lastSolution) return;
+  if (!isPlaytest) enterPlaytest();
+  clearAutoPlay();
+  if (solutionDivergeAt !== Infinity) return;
+  const next = playMoveCount + playQueuedDirs.length;
+  if (next >= lastSolution.moves.length) return;
+  executePlayDirection(lastSolution.moves[next]);
+  updateStepInfo();
+});
 
-  if (res.status === "no_sockets") {
-    solverResultEl.textContent = "No sockets placed — add at least one floor socket to solve.";
-    replaySolutionBtn.disabled = true;
-  } else if (res.status === "already_solved") {
-    solverResultEl.textContent = "Already solved at starting state (0 moves).";
-    replaySolutionBtn.disabled = true;
-  } else if (res.status === "solvable") {
-    const arrows = res.moves.map((m) => DIRECTIONS[m].arrow).join(" ");
-    solverResultEl.textContent = `Solvable in ${res.minMoves} ${res.minMoves === 1 ? "move" : "moves"} (${res.statesExplored} states): ${arrows}`;
-    replaySolutionBtn.disabled = false;
-  } else if (res.status === "unsolvable") {
-    solverResultEl.textContent = `Unsolvable — exhausted all ${res.statesExplored} reachable states.`;
-    replaySolutionBtn.disabled = true;
-  } else {
-    solverResultEl.textContent = `No solution found within search cap (${res.statesExplored} states, max depth ${res.maxDepth}).`;
-    replaySolutionBtn.disabled = true;
-  }
+stepPrevBtn.addEventListener("click", () => {
+  if (!isPlaytest) return;
+  handlePlayUndo();
 });
 
 replaySolutionBtn.addEventListener("click", () => {
-  if (!lastSolution || lastSolution.status !== "solvable" || lastSolution.moves.length === 0) {
-    return;
-  }
+  if (!lastSolution) return;
   enterPlaytest();
   const moves = lastSolution.moves.slice();
   moves.forEach((dir, idx) => {
@@ -947,6 +1209,18 @@ replaySolutionBtn.addEventListener("click", () => {
   });
 });
 
+// Capture as start: the playtest board becomes the room's starting layout
+captureStartBtn.addEventListener("click", () => {
+  if (!isPlaytest || !playState || playMoveCount === 0) return;
+  const blocks = playState.blocks.map(({ x, y, box, glyph }) => ({ x, y, box, glyph }));
+  const moves = playMoveCount;
+  recordHistory();
+  rooms[selectedIndex] = { ...currentRoom(), blocks };
+  exitPlaytest();
+  commitRoomEdit();
+  stageInfoEl.textContent = `Start layout set from move ${moves} (Ctrl+Z to undo)`;
+});
+
 // JSON Import / Export
 exportRoomBtn.addEventListener("click", () => {
   jsonTextarea.value = JSON.stringify(currentRoom(), null, 2);
@@ -954,8 +1228,8 @@ exportRoomBtn.addEventListener("click", () => {
 });
 
 exportAllBtn.addEventListener("click", () => {
-  jsonTextarea.value = JSON.stringify({ rules, rooms }, null, 2);
-  jsonStatusEl.textContent = `Exported pack (rules + ${rooms.length} rooms).`;
+  jsonTextarea.value = JSON.stringify(buildPack(library, rooms), null, 2);
+  jsonStatusEl.textContent = `Exported pack (${plural(library.sets.length, "ruleset")} + ${rooms.length} rooms).`;
 });
 
 copyJsonBtn.addEventListener("click", async () => {
@@ -1001,10 +1275,10 @@ importJsonBtn.addEventListener("click", () => {
         return;
       }
     }
-    if (pack.rules) {
-      const ruleCheck = validateRules(pack.rules);
+    for (const set of pack.rulesets?.sets ?? (pack.rules ? [{ name: "rules", rules: pack.rules }] : [])) {
+      const ruleCheck = validateRules(set.rules);
       if (!ruleCheck.valid) {
-        jsonStatusEl.textContent = `Pack rules invalid: ${ruleCheck.errors[0]}`;
+        jsonStatusEl.textContent = `Pack rules invalid (${set.name}): ${ruleCheck.errors[0]}`;
         return;
       }
     }
@@ -1019,10 +1293,17 @@ importJsonBtn.addEventListener("click", () => {
     recordHistory();
     rooms = normalized;
     selectedIndex = 0;
-    if (pack.rules) setRules(pack.rules);
+    if (pack.rulesets) {
+      library = pack.rulesets;
+      applyActiveRuleset();
+    } else if (pack.rules) {
+      setRules(pack.rules);
+    }
     syncFormFromRoom();
     commitRoomEdit();
-    jsonStatusEl.textContent = pack.rules
+    jsonStatusEl.textContent = pack.rulesets
+      ? `Imported pack (${plural(library.sets.length, "ruleset")} + ${rooms.length} rooms).`
+      : pack.rules
       ? `Imported pack (rules + ${rooms.length} rooms).`
       : `Imported ${rooms.length} rooms (rules unchanged).`;
     return;
@@ -1105,12 +1386,93 @@ function describeRecipe(r) {
 
 function setRules(nextRules) {
   rules = normalizeRules(nextRules);
-  saveRules(rules);
+  activeRuleset(library).rules = rules;
+  saveLibrary();
   renderRulesPanel();
   clearSolverOutput();
   clearCheckAll();
+  renderRoomList();
   if (isPlaytest) enterPlaytest();
 }
+
+// Named rulesets
+function renderRulesetControls() {
+  for (const select of [rulesetSelectEl, solverRulesetSelectEl]) {
+    select.innerHTML = "";
+    for (const set of library.sets) {
+      const opt = document.createElement("option");
+      opt.value = set.id;
+      opt.textContent = set.name;
+      select.appendChild(opt);
+    }
+    select.value = library.active;
+  }
+  rulesetNameInput.value = activeRuleset(library).name;
+  rulesetDelBtn.disabled = library.sets.length <= 1;
+  compareRulesetsEl.disabled = solverBusy || library.sets.length < 2;
+  if (library.sets.length < 2) compareRulesetsEl.checked = false;
+}
+
+/** Refresh everything that depends on which ruleset is active. */
+function applyActiveRuleset() {
+  rules = activeRuleset(library).rules;
+  saveLibrary();
+  renderRulesPanel();
+  renderRulesetControls();
+  clearSolverOutput();
+  clearCheckAll();
+  renderRoomList();
+  if (isPlaytest) enterPlaytest();
+}
+
+function switchRuleset(id) {
+  if (id === library.active || !library.sets.some((s) => s.id === id)) return;
+  recordHistory();
+  library.active = id;
+  applyActiveRuleset();
+}
+
+function addRuleset(name, nextRules) {
+  recordHistory();
+  const finalName = uniqueRulesetName(library.sets, name);
+  const id = uniqueRulesetId(library.sets, finalName);
+  library.sets.push({ id, name: finalName, rules: normalizeRules(nextRules) });
+  library.active = id;
+  applyActiveRuleset();
+  rulesStatusEl.textContent = `Added ruleset "${finalName}".`;
+}
+
+rulesetSelectEl.addEventListener("change", () => switchRuleset(rulesetSelectEl.value));
+solverRulesetSelectEl.addEventListener("change", () => switchRuleset(solverRulesetSelectEl.value));
+rulesetDupBtn.addEventListener("click", () => {
+  const current = activeRuleset(library);
+  addRuleset(`${current.name} copy`, current.rules);
+});
+rulesetNewBtn.addEventListener("click", () => addRuleset("New rules", createDefaultRules()));
+rulesetDelBtn.addEventListener("click", () => {
+  if (library.sets.length <= 1) return;
+  const current = activeRuleset(library);
+  if (!window.confirm(`Delete ruleset "${current.name}"? (Undo with Ctrl/Cmd+Z)`)) return;
+  recordHistory();
+  library.sets = library.sets.filter((s) => s.id !== current.id);
+  library.active = library.sets[0].id;
+  applyActiveRuleset();
+  rulesStatusEl.textContent = `Deleted ruleset "${current.name}".`;
+});
+rulesetNameInput.addEventListener("change", () => {
+  const current = activeRuleset(library);
+  const others = library.sets.filter((s) => s !== current);
+  const name = uniqueRulesetName(others, rulesetNameInput.value);
+  if (name === current.name) {
+    rulesetNameInput.value = name;
+    return;
+  }
+  recordHistory();
+  current.name = name;
+  saveLibrary();
+  renderRulesetControls();
+  renderCheckAll();
+});
 
 function updateRules(mutate) {
   recordHistory();
@@ -1248,9 +1610,9 @@ addRecipeBtn.addEventListener("click", () =>
       normalizeRecipe(
         {
           id: `recipe-${n}`,
-          movingGlyph: brushBlockGlyph,
-          targetGlyph: brushBlockGlyph,
-          resultGlyph: brushBlockGlyph,
+          movingGlyph: brushPanel.brush.blockGlyph,
+          targetGlyph: brushPanel.brush.blockGlyph,
+          resultGlyph: brushPanel.brush.blockGlyph,
           symmetric: true,
         },
         n - 1,
@@ -1271,129 +1633,110 @@ loadPresetBtn.addEventListener("click", () => {
   setRules(preset.rules);
   rulesStatusEl.textContent = `Loaded preset: ${preset.label}.`;
 });
-
-// Check every room against the current rules
-function clearCheckAll() {
-  checkAllResultEl.hidden = true;
-  checkAllResultEl.innerHTML = "";
-}
-
-function summarizeSolve(room) {
-  if (!validateLevel(room).valid) return { text: "invalid", bad: true };
-  const res = solveLevel(room, toStepOptions(rules));
-  switch (res.status) {
-    case "solvable": {
-      const rate = randomWinRate(room, toStepOptions(rules));
-      const pct = Math.round(rate * 100);
-      return {
-        text: `${res.minMoves} ${res.minMoves === 1 ? "move" : "moves"} · ${pct}% random`,
-        bad: res.minMoves <= 1 || rate >= 0.6,
-      };
-    }
-    case "already_solved":
-      return { text: "solved at start", bad: true };
-    case "no_sockets":
-      return { text: "no sockets", bad: true };
-    case "unsolvable":
-      return { text: "unsolvable", bad: true };
-    default:
-      return { text: "search cap hit", bad: true };
-  }
-}
-
-checkAllBtn.addEventListener("click", () => {
-  checkAllResultEl.innerHTML = "";
-  rooms.forEach((room, idx) => {
-    const { text, bad } = summarizeSolve(room);
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = `check-all-item${bad ? " is-bad" : ""}`;
-    item.title = bad
-      ? "Needs a look: broken, trivial, or often solved by random swipes"
-      : "Solvable. % = how often 30 random swipes clear the room";
-    item.innerHTML = `<span>${escapeHtml(room.id)} ${escapeHtml(room.name || "")}</span><span>${escapeHtml(text)}</span>`;
-    item.addEventListener("click", () => {
-      if (isPlaytest) exitPlaytest();
-      selectedIndex = idx;
-      clearSolverOutput();
-      syncFormFromRoom();
-      renderRoomList();
-      renderBoard();
-    });
-    checkAllResultEl.appendChild(item);
-  });
-  checkAllResultEl.hidden = false;
+presetNewBtn.addEventListener("click", () => {
+  const preset = RULE_PRESETS[presetSelectEl.value];
+  if (preset) addRuleset(preset.label, preset.rules);
 });
 
-// Eyedropper: Alt+click copies a tile's block or socket into the brush
-function pickBrushFromTile(tile) {
-  const room = currentRoom();
-  const block = room.blocks.find((b) => b.x === tile.x && b.y === tile.y);
-  const socket = room.sockets.find((s) => s.x === tile.x && s.y === tile.y);
-  if (block) {
-    activeTool = "block";
-    brushBlockBox = block.box;
-    brushBlockGlyph = block.glyph;
-  } else if (socket) {
-    activeTool = "socket";
-    brushSocketBox = socket.box;
-    brushSocketGlyph = socket.glyph;
-  } else {
-    activeTool = room.tiles[tile.y][tile.x] === TILES.WALL ? "wall" : "floor";
-  }
-  updateToolButtons();
+// Check All Rooms results, drawn from the result cache
+function clearCheckAll() {
+  renderCheckAll();
 }
 
-// Edit-mode tool shortcuts (undo/redo shortcuts are registered above)
+function renderCheckAll() {
+  if (!checkAllVisible) {
+    checkAllResultEl.hidden = true;
+    return;
+  }
+  checkAllResultEl.hidden = false;
+  checkAllResultEl.innerHTML = "";
+  checkAllResultEl.classList.toggle("is-compare", checkAllCompare);
+  const summary = checkAllResultEl.dataset.summary;
+  if (summary && !solverBusy) {
+    const head = document.createElement("div");
+    head.className = "check-all-summary status-msg";
+    head.textContent = summary;
+    checkAllResultEl.appendChild(head);
+  }
 
-const TOOL_KEYS = { b: "block", s: "socket", w: "wall", f: "floor" };
+  if (checkAllCompare && library.sets.length > 1) {
+    const table = document.createElement("table");
+    table.className = "compare-table";
+    const headRow = table.createTHead().insertRow();
+    headRow.insertCell().textContent = "Room";
+    for (const set of library.sets) {
+      const th = document.createElement("th");
+      th.textContent = set.name;
+      th.classList.toggle("is-active", set.id === library.active);
+      headRow.appendChild(th);
+    }
+    const body = table.createTBody();
+    rooms.forEach((room, idx) => {
+      const row = body.insertRow();
+      row.className = idx === selectedIndex ? "is-selected" : "";
+      const name = row.insertCell();
+      name.textContent = `${room.id} ${room.name || ""}`;
+      name.addEventListener("click", () => selectRoom(idx));
+      for (const set of library.sets) {
+        const cell = row.insertCell();
+        const res = cachedResult(room, set.rules);
+        if (!res) {
+          cell.textContent = "–";
+          continue;
+        }
+        const badges = statBadges(res).slice(0, 2);
+        cell.appendChild(renderBadges(badges, "compare-badges"));
+        cell.title = `${set.name}: ${describeResult(res)}`;
+        cell.addEventListener("click", () => {
+          selectRoom(idx);
+          switchRuleset(set.id);
+        });
+      }
+    });
+    checkAllResultEl.appendChild(table);
+    return;
+  }
+
+  const list = document.createElement("div");
+  list.className = "check-all-list";
+  rooms.forEach((room, idx) => {
+    const res = cachedResult(room);
+    const item = document.createElement("button");
+    item.type = "button";
+    const bad = res && statBadges(res).some((b) => b.tone === "bad");
+    item.className = `check-all-item${bad ? " is-bad" : ""}${idx === selectedIndex ? " is-selected" : ""}`;
+    item.title = res ? describeResult(res) : "Not checked with these rules yet";
+    const label = document.createElement("span");
+    label.className = "check-all-name";
+    label.textContent = `${room.id} ${room.name || ""}`;
+    item.appendChild(label);
+    if (res) item.appendChild(renderBadges(statBadges(res), "check-all-badges"));
+    else item.append(" –");
+    item.addEventListener("click", () => selectRoom(idx));
+    list.appendChild(item);
+  });
+  checkAllResultEl.appendChild(list);
+}
+
+// Playtest toggle shortcut (brush shortcuts live in editor-brush.js)
 window.addEventListener("keydown", (e) => {
   const target = e.target;
-  if (target instanceof HTMLElement && target.closest("input, textarea, select")) return;
+  if (target instanceof HTMLElement && target.closest("input, textarea, select, button")) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const key = e.key.toLowerCase();
-  const mod = e.ctrlKey || e.metaKey;
-
-  if (mod || e.altKey) return;
-
   if (key === "p" || key === "enter") {
     e.preventDefault();
     if (isPlaytest) exitPlaytest();
     else enterPlaytest();
-    return;
-  }
-  if (isPlaytest) return;
-
-  if (TOOL_KEYS[key]) {
-    activeTool = TOOL_KEYS[key];
-    updateToolButtons();
-  } else if (key === "e") {
-    activeTool =
-      activeTool === "socket" || activeTool === "erase-socket" ? "erase-socket" : "erase-block";
-    updateToolButtons();
-  } else if (key === "x") {
-    brushBlockBox = brushBlockBox === BOXES.ROUNDED ? BOXES.SHARP : BOXES.ROUNDED;
-    activeTool = "block";
-    updateToolButtons();
-  } else if (/^[1-9]$/.test(key)) {
-    const meta = GLYPH_META[Number(key) - 1];
-    if (!meta) return;
-    if (activeTool === "socket" || activeTool === "erase-socket") {
-      brushSocketGlyph = meta.id;
-      activeTool = "socket";
-    } else {
-      brushBlockGlyph = meta.id;
-      activeTool = "block";
-    }
-    updateToolButtons();
   }
 });
 
 // Initial bootstrap
 updateHistoryButtons();
 renderRulesPanel();
+renderRulesetControls();
 renderThemePills();
 updatePlayPackLink();
-updateToolButtons();
 syncFormFromRoom();
 renderRoomList();
 renderBoard();

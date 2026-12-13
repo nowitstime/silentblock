@@ -53,21 +53,22 @@ These come from the puzzle-design research (see [References](#references)) and s
 **Goal:** The editor is a place where Jack can change rules and judge rooms without touching code.
 
 **Work**
-- [ ] Merge #2, then #1, then #3 (rebase as needed).
-- [ ] Wire the background solver (#3) into the editor: Check Solvable and Check All Rooms run without freezing, with a progress indicator and Cancel.
-- [ ] Solver stats per room, shown in the room list as small badges:
-  - [ ] minimum moves
-  - [ ] random-swipe win rate
-  - [ ] **number of distinct shortest solutions** (spots unintended shortcuts)
-  - [ ] **dead-end rate**: share of reachable states that can no longer be solved
-  - [ ] first-move fan-out: how many of the 4 first moves can still lead to a win
-- [ ] "Capture as start": during playtest, make the current board the room's starting layout.
-- [ ] Step-through solution (previous / next move) as well as auto-play.
-- [ ] Named rulesets: save, switch and duplicate rulesets inside a pack, and re-run Check All Rooms per ruleset.
+- [x] Merge #2, then #1, then #3 (rebase as needed).
+- [x] Wire the background solver (#3) into the editor: Analyze Room and Check All Rooms run in a Web Worker, with a progress bar and Cancel.
+- [x] Solver stats per room, shown in the room list as small badges:
+  - [x] minimum moves (`mv`)
+  - [x] random-swipe win rate (`rnd`)
+  - [x] **number of distinct shortest solutions** (`sol`, dashed when more than 1)
+  - [x] **dead-end rate** (`dead`): share of reachable states that can no longer be solved
+  - [x] first-move fan-out (`open`): how many of the 4 first moves can still lead to a win
+- [x] "Capture as start": **Set as Start** during playtest makes the current board the room's starting layout.
+- [x] Step-through solution (**Prev / Next**) as well as auto-play (**Watch**).
+- [x] Named rulesets: save, switch, rename and duplicate rulesets inside a pack, and tick "every ruleset" to run Check All Rooms once per ruleset as a comparison table.
 
 **Exit criteria**
 - Jack can create a new recipe, build a room that uses it, playtest it, and see its stats, all in the editor and in under five minutes.
 - Check All Rooms on a 20-room pack finishes without freezing the page.
+  *Measured 2026-12-13: 20 rooms (6 defaults + 14 generated, up to 8×8, one with 172k reachable boards) in 3.7 s on desktop, no long tasks, frames stayed at 60 fps.*
 
 ---
 

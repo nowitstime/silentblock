@@ -59,4 +59,18 @@ The editor's "Export Pack" writes a pack that bundles the rules with the rooms:
 - `physics.inheritBox`: merged block takes the `"moving"` or `"target"` block's box (when a recipe's `resultBox` is `"inherit"`).
 - Recipe fields are documented in `src/recipes.js`; the ruleset schema lives in `src/rules.js`.
 
+A pack can also hold several **named rulesets** for comparing rule ideas on the same rooms:
+
+```json
+{
+  "rules": { /* the active ruleset's rules, for readers that only know one ruleset */ },
+  "activeRuleset": "dot-shapes",
+  "rulesets": [
+    { "id": "main", "name": "Main", "rules": { /* ... */ } },
+    { "id": "dot-shapes", "name": "Dot shapes", "rules": { /* ... */ } }
+  ],
+  "rooms": [ /* ... */ ]
+}
+```
+
 A plain array of rooms still imports (rules are left unchanged). The editor's rules are edited in its **Rules** tab, saved to `localStorage`, and used by playtest, the solver and `index.html?pack=editor`.
