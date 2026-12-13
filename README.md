@@ -64,6 +64,8 @@ node --test
 
 ## Roadmap
 
+The detailed, phase-by-phase plan with exit criteria lives in [`docs/ROADMAP.md`](docs/ROADMAP.md). Summary:
+
 | Phase | Focus |
 |---|---|
 | **v1: Playable Core & Editor** | Floors, walls, open & box-typed sockets, sliders, 1-steppers, specificity-based configurable recipes, unlimited undo, 6 sandbox rooms, separate `editor.html` with BFS solver & live palette preview |
