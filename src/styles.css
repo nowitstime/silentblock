@@ -516,6 +516,7 @@ body {
   padding: 14px;
   gap: 10px;
   min-width: 0;
+  min-height: 0;
 }
 
 .editor-stage-bar {
@@ -558,7 +559,10 @@ body {
   touch-action: none;
 }
 
-.editor-canvas-wrap canvas {
+.editor-canvas-wrap > canvas {
+  /* Absolute so the canvas's pixel size never feeds back into the layout */
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   display: block;
@@ -1140,127 +1144,558 @@ body {
   padding: 5px 4px;
 }
 
-/* Phone brush dock (hidden on desktop, where the right panel holds the brushes) */
-.brush-dock {
-  display: none;
-}
-
-.dock-btn {
-  appearance: none;
-  flex: 1 0 auto;
-  min-height: 40px;
-  min-width: 44px;
-  padding: 6px 10px;
-  border: 1px solid var(--panel-border);
-  border-radius: 8px;
-  background: var(--panel-bg);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.dock-btn.is-active {
-  background: var(--accent-bg);
-  color: var(--accent-text);
-  border-color: var(--accent-bg);
-}
-
-@media (max-width: 960px) {
-  .editor-topbar {
-    padding: 8px 12px;
-    gap: 8px;
-  }
-
-  .editor-brand h1 {
-    font-size: 13px;
-  }
-
-  .editor-topbar-controls {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    width: 100%;
-    scrollbar-width: none;
-  }
-
-  .editor-topbar-controls .btn {
-    padding: 6px 10px;
-    white-space: nowrap;
-    flex: 0 0 auto;
-  }
-
-  .theme-pills {
-    flex: 0 0 auto;
-  }
-
-  .editor-center {
-    padding: 10px;
-  }
-
-  .editor-stage-bar .btn {
-    min-height: 36px;
-  }
-
-  .brush-dock {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    position: sticky;
-    bottom: 0;
-    z-index: 5;
-    padding: 8px;
-    background: var(--panel-bg);
-    border: 1px solid var(--panel-border);
-    border-radius: 10px;
-  }
-
-  .dock-tools,
-  .dock-brush {
-    display: flex;
-    gap: 6px;
-  }
-
-  .dock-brush {
-    flex-direction: column;
-  }
-
-  .dock-tools {
-    overflow-x: auto;
-  }
-
-  .dock-box {
-    display: flex;
-    gap: 6px;
-    flex: 0 0 auto;
-  }
-
-  .dock-glyphs {
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    flex: 1;
-    scrollbar-width: none;
-  }
-
-  .dock-glyphs .btn {
-    flex: 0 0 44px;
-    min-height: 40px;
-    font-size: 18px;
-  }
-
-  .dock-glyphs.is-muted {
-    opacity: 0.45;
-  }
-}
-
 .glyph-icon {
   display: block;
   pointer-events: none;
 }
 
-.tool-grid-4 .btn,
-.dock-glyphs .btn {
+.tool-grid-4 .btn {
   padding: 4px;
+}
+
+/* =========================================================
+   Editor brush panel: current brush, tools, options, recent.
+   Desktop: a rail beside the board. Phone: a dock under it.
+   ========================================================= */
+
+.editor-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.editor-stage > .editor-canvas-wrap {
+  min-height: 0;
+}
+
+body.is-playtest .editor-stage {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+body.is-playtest .brush-panel {
+  display: none;
+}
+
+.brush-panel {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 16px;
+  padding: 0 4px;
+  border: 1px solid var(--panel-border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  line-height: 15px;
+  text-align: center;
+  color: var(--text-muted);
+  background: var(--page-bg);
+}
+
+.brush-section-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.brush-section-label kbd {
+  letter-spacing: 0;
+  font-weight: 400;
+}
+
+/* Current brush: the big "this is what a click places" chip */
+.brush-current {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--page-bg);
+  border: 1px solid var(--panel-border);
+}
+
+.brush-chip {
+  flex: 0 0 auto;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--panel-border), 0 0 0 3px var(--panel-bg), 0 0 0 4px var(--text);
+  margin: 4px;
+}
+
+.brush-current-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.brush-current-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.brush-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.brush-detail {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.25;
+}
+
+/* Tools */
+.brush-tools {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.tool-btn {
+  appearance: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 56px;
+  padding: 6px 2px 5px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: var(--panel-bg);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 90ms ease, border-color 90ms ease, transform 90ms ease;
+}
+
+.tool-btn:hover {
+  border-color: var(--text);
+}
+
+.tool-btn:active {
+  transform: scale(0.96);
+}
+
+.tool-btn.is-active {
+  background: var(--accent-bg);
+  border-color: var(--accent-bg);
+  color: var(--accent-text);
+}
+
+.tool-btn.is-active svg [fill="var(--panel-bg)"],
+.tool-btn.is-active svg [stroke="var(--panel-bg)"] {
+  fill: var(--accent-bg);
+  stroke: var(--accent-bg);
+}
+
+.tool-btn-label {
+  font-size: 11px;
+  line-height: 1;
+}
+
+.tool-btn-key {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 14px;
+  padding: 0 3px;
+  font-size: 9px;
+  line-height: 13px;
+  border-bottom-width: 1px;
+}
+
+.tool-btn.is-active .tool-btn-key {
+  background: transparent;
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent-text) 40%, transparent);
+}
+
+/* Options for the active tool */
+.brush-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.brush-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.brush-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.segmented {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: var(--page-bg);
+}
+
+.seg-btn {
+  appearance: none;
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.seg-btn.is-active {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+
+.shape-icon {
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  flex: 0 0 auto;
+}
+
+.shape-rounded {
+  border-radius: 4px;
+}
+
+.shape-sharp {
+  border-radius: 0;
+}
+
+.shape-any {
+  border-style: dashed;
+  border-width: 1.5px;
+  border-radius: 3px;
+}
+
+.glyph-palette {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.glyph-family {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.glyph-btn {
+  appearance: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 4px;
+  border: 1px solid var(--panel-border);
+  border-radius: 7px;
+  background: var(--panel-bg);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.glyph-btn:hover {
+  border-color: var(--text);
+}
+
+.glyph-btn.is-active {
+  background: var(--accent-bg);
+  border-color: var(--accent-bg);
+}
+
+.glyph-key {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.glyph-btn.is-active .glyph-key {
+  color: var(--accent-text);
+  opacity: 0.7;
+}
+
+/* Recent brushes (Mario Maker style quick bar) */
+.brush-recent-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.brush-recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.recent-btn {
+  appearance: none;
+  display: flex;
+  padding: 3px;
+  border: 1px solid var(--panel-border);
+  border-radius: 7px;
+  background: var(--panel-bg);
+  cursor: pointer;
+}
+
+.recent-btn canvas {
+  display: block;
+  border-radius: 4px;
+}
+
+.recent-btn:hover {
+  border-color: var(--text);
+}
+
+.recent-btn.is-active {
+  border-color: var(--text);
+  box-shadow: 0 0 0 1px var(--text);
+}
+
+/* Brush switch toast over the board */
+.brush-toast {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -6px);
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.brush-toast.is-showing {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.brush-toast canvas {
+  display: block;
+  border-radius: 999px;
+}
+
+/* Board cursor follows the tool */
+#editor-canvas {
+  cursor: cell;
+}
+
+#editor-canvas[data-tool="pick"] {
+  cursor: crosshair;
+}
+
+body.is-playtest #editor-canvas {
+  cursor: default;
+}
+
+/* Shortcuts reference */
+.shortcut-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 10px;
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  align-items: center;
+}
+
+.shortcut-list dt {
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.shortcut-list dd {
+  margin: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .touch-only {
+    display: none;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .kbd-only {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .editor-stage {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .brush-panel {
+    order: 1;
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    overflow: visible;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "tools tools"
+      "current recent"
+      "options options";
+    gap: 8px;
+    padding: 8px;
+    box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.06);
+  }
+
+  .brush-tools {
+    grid-area: tools;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 4px;
+  }
+
+  .tool-btn {
+    min-height: 50px;
+  }
+
+  .tool-btn-key {
+    display: none;
+  }
+
+  .brush-current {
+    grid-area: current;
+    padding: 0;
+    gap: 8px;
+    background: transparent;
+    border: none;
+  }
+
+  .brush-current-label {
+    display: none;
+  }
+
+  .brush-title {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .brush-detail {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .brush-recent-wrap {
+    grid-area: recent;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  .brush-recent-wrap .brush-section-label {
+    display: none;
+  }
+
+  .brush-recent {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .recent-btn {
+    flex: 0 0 auto;
+  }
+
+  .brush-options {
+    grid-area: options;
+    gap: 6px;
+  }
+
+  .brush-options .brush-section-label {
+    display: none;
+  }
+
+  .seg-btn {
+    min-height: 36px;
+  }
+
+  .glyph-palette {
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 6px;
+  }
+
+  .glyph-family {
+    display: flex;
+    gap: 4px;
+  }
+
+  .glyph-family + .glyph-family {
+    padding-left: 6px;
+    border-left: 1px solid var(--panel-border);
+  }
+
+  .glyph-btn {
+    flex: 0 0 44px;
+    min-height: 44px;
+  }
+
+  .glyph-key {
+    display: none;
+  }
+
+  .editor-stage > .editor-canvas-wrap {
+    flex: 0 0 auto;
+    height: 42vh;
+    min-height: 280px;
+  }
 }
 
 /* =========================================================

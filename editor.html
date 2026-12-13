@@ -64,26 +64,35 @@
           </div>
         </div>
 
-        <div id="editor-canvas-wrap" class="editor-canvas-wrap">
-          <canvas id="editor-canvas"></canvas>
-          <div id="playtest-banner" class="playtest-banner" hidden>CLEARED</div>
-        </div>
+        <div class="editor-stage">
+          <!-- Brush panel: current brush, tools, options for the active tool, recent brushes.
+               A rail beside the board on desktop; a dock under the board on phones. -->
+          <section id="brush-panel" class="brush-panel" aria-label="Brush">
+            <div class="brush-current" title="Your brush: this is what a click places">
+              <canvas id="brush-chip" class="brush-chip" aria-hidden="true"></canvas>
+              <div class="brush-current-text">
+                <div class="brush-current-label">Brush</div>
+                <div id="brush-title" class="brush-title"></div>
+                <div id="brush-detail" class="brush-detail"></div>
+              </div>
+            </div>
+            <div id="brush-tools" class="brush-tools" role="toolbar" aria-label="Tools"></div>
+            <div id="brush-options" class="brush-options"></div>
+            <div id="brush-recent-wrap" class="brush-recent-wrap" hidden>
+              <div class="brush-section-label">Recent</div>
+              <div id="brush-recent" class="brush-recent"></div>
+            </div>
+          </section>
 
-        <!-- Phone brush dock: the brush sits right under the board on small screens -->
-        <section id="brush-dock" class="brush-dock" aria-label="Brush">
-          <div class="dock-tools">
-            <button class="dock-btn" type="button" data-tool="block">Block</button>
-            <button class="dock-btn" type="button" data-tool="socket">Socket</button>
-            <button class="dock-btn" type="button" data-tool="wall">Wall</button>
-            <button class="dock-btn" type="button" data-tool="floor">Floor</button>
-            <button class="dock-btn" type="button" data-tool="erase">Erase</button>
-            <button class="dock-btn" type="button" data-tool="pick">Pick</button>
+          <div id="editor-canvas-wrap" class="editor-canvas-wrap">
+            <canvas id="editor-canvas"></canvas>
+            <div id="playtest-banner" class="playtest-banner" hidden>CLEARED</div>
+            <div id="brush-toast" class="brush-toast" aria-live="polite" hidden>
+              <canvas id="brush-toast-chip" aria-hidden="true"></canvas>
+              <span id="brush-toast-text"></span>
+            </div>
           </div>
-          <div class="dock-brush">
-            <div id="dock-box" class="dock-box"></div>
-            <div id="dock-glyphs" class="dock-glyphs"></div>
-          </div>
-        </section>
+        </div>
 
         <section class="solver-box" aria-label="Solver">
           <div class="solver-head">
@@ -157,48 +166,19 @@
           </div>
         </div>
 
-        <div class="panel-section">
-          <div class="panel-label">Terrain Brush</div>
-          <div class="tool-grid">
-            <button id="tool-floor" class="btn btn-sm" type="button" data-tool="floor">Floor</button>
-            <button id="tool-wall" class="btn btn-sm" type="button" data-tool="wall">Wall</button>
-            <button class="btn btn-sm" type="button" data-tool="erase" title="Erase block and socket (or right-click)">Erase</button>
-            <button class="btn btn-sm" type="button" data-tool="pick" title="Copy a tile into the brush (or Alt+click)">Pick</button>
-          </div>
-        </div>
-
-        <div class="panel-section">
-          <div class="panel-label">Block Brush (Outer Box + Glyph)</div>
-          <div class="tool-grid">
-            <button id="tool-block" class="btn btn-sm" type="button" data-tool="block">Place Block</button>
-            <button id="tool-erase-block" class="btn btn-sm" type="button" data-tool="erase-block">Erase Block</button>
-          </div>
-          <div class="tool-grid">
-            <button id="block-box-rounded" class="btn btn-sm" type="button" data-block-box="rounded">Rounded (Slide)</button>
-            <button id="block-box-sharp" class="btn btn-sm" type="button" data-block-box="sharp">Sharp (1-Step)</button>
-          </div>
-          <div id="block-glyph-grid" class="tool-grid-4"></div>
-        </div>
-
-        <div class="panel-section">
-          <div class="panel-label">Socket Brush (Goal Tile)</div>
-          <div class="tool-grid">
-            <button id="tool-socket" class="btn btn-sm" type="button" data-tool="socket">Place Socket</button>
-            <button id="tool-erase-socket" class="btn btn-sm" type="button" data-tool="erase-socket">Erase Socket</button>
-          </div>
-          <div class="btn-row">
-            <button class="btn btn-sm" type="button" data-socket-box="any">Any Box</button>
-            <button class="btn btn-sm" type="button" data-socket-box="rounded">Rounded</button>
-            <button class="btn btn-sm" type="button" data-socket-box="sharp">Sharp</button>
-          </div>
-          <div id="socket-glyph-grid" class="tool-grid-4"></div>
-          <div class="tool-hint">
-            Blocks and sockets sit on separate layers—painting a block onto a socket keeps both. Right-click clears a tile's block/socket.
-          </div>
-          <div class="tool-hint">
-            Shortcuts: B block · S socket · W wall · F floor · E erase · X rounded/sharp · 1–8 glyph ·
-            Alt+click copy tile into brush · Ctrl+Z / Ctrl+Shift+Z undo/redo · P playtest.
-          </div>
+        <div class="panel-section shortcuts-section">
+          <div class="panel-label">Shortcuts</div>
+          <dl class="shortcut-list">
+            <dt class="kbd-only"><kbd>B</kbd> <kbd>S</kbd> <kbd>W</kbd> <kbd>F</kbd> <kbd>E</kbd> <kbd>I</kbd></dt><dd class="kbd-only">Block, Socket, Wall, Floor, Erase, Pick</dd>
+            <dt class="kbd-only">Hold a tool key</dt><dd class="kbd-only">Use that tool until you let go</dd>
+            <dt class="kbd-only"><kbd>X</kbd></dt><dd class="kbd-only">Switch shape</dd>
+            <dt class="kbd-only"><kbd>1</kbd>–<kbd>0</kbd> · <kbd>[</kbd> <kbd>]</kbd></dt><dd class="kbd-only">Pick / step through glyphs</dd>
+            <dt class="kbd-only">Alt+click</dt><dd class="kbd-only">Copy a tile into your brush</dd>
+            <dt class="kbd-only">Right-click</dt><dd class="kbd-only">Erase with any tool</dd>
+            <dt class="kbd-only"><kbd>Ctrl</kbd>+<kbd>Z</kbd> · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></dt><dd class="kbd-only">Undo · Redo</dd>
+            <dt class="kbd-only"><kbd>P</kbd></dt><dd class="kbd-only">Playtest</dd>
+            <dt class="touch-only">Two-finger tap</dt><dd class="touch-only">Undo (three fingers: redo)</dd>
+          </dl>
         </div>
 
         </div>
