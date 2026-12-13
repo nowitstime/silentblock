@@ -11,6 +11,10 @@ function easeOutBack(t) {
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
+function easeInQuad(t) {
+  return t * t;
+}
+
 function clamp01(t) {
   return t < 0 ? 0 : t > 1 ? 1 : t;
 }
@@ -21,9 +25,10 @@ function coordKey(x, y) {
 
 /** Timing for every board animation, in ms. Move slides block input; effects never do. */
 export const MOTION = {
-  slideMs: 135,
-  slideFastMs: 85,
-  popMs: 190,
+  slideMs: 120,
+  slideFastMs: 80,
+  popMs: 200,
+  thunkMs: 120,
   lockMs: 260,
   bumpMs: 150,
   enterMs: 240,
@@ -394,6 +399,9 @@ export class BoardRenderer {
     for (const ev of anim.events) {
       if (ev.type === "merge") {
         this.addEffect({ type: "pop", blockId: ev.resultId, start: now, durationMs: MOTION.popMs });
+      } else if (ev.type === "move" && ev.box === BOXES.SHARP) {
+        // Sharp blocks step and stop dead: a short squash sells the "thunk".
+        this.addEffect({ type: "thunk", blockId: ev.blockId, start: now, durationMs: MOTION.thunkMs });
       }
     }
     for (const key of satisfiedSockets(anim.nextState).keys()) {
@@ -533,7 +541,9 @@ export class BoardRenderer {
       if (now < e.start) continue;
       const t = this.effectProgress(e, now);
       if (e.type === "pop") {
-        pops.set(e.blockId, 1 + 0.11 * Math.sin(Math.PI * easeOutCubic(t)));
+        pops.set(e.blockId, 1 + 0.15 * Math.sin(Math.PI * easeOutCubic(t)));
+      } else if (e.type === "thunk") {
+        pops.set(e.blockId, 1 - 0.07 * Math.sin(Math.PI * t));
       } else if (e.type === "lock") {
         locks.set(e.key, t);
       } else if (e.type === "ripple") {
@@ -665,7 +675,7 @@ export class BoardRenderer {
     // 4. Blocks, sliding or settled, with any pop / bump flourish applied.
     if (anim) {
       const progress = clamp01((now - anim.start) / anim.durationMs);
-      this.renderAnimatedBlocks(ctx, easeOutCubic(progress), fx);
+      this.renderAnimatedBlocks(ctx, progress, fx);
     } else {
       for (const block of this.state.blocks) {
         drawBlock(
@@ -738,10 +748,18 @@ export class BoardRenderer {
     ctx.restore();
   }
 
-  renderAnimatedBlocks(ctx, moveT, fx) {
+  /**
+   * Draw one frame of a slide at linear `progress` (0..1). Rounded blocks glide
+   * in (ease-out); sharp blocks accelerate into their single step (ease-in) so
+   * they land with a hard stop.
+   */
+  renderAnimatedBlocks(ctx, progress, fx) {
     const { moveByBlockId, mergeByResultId, nextState } = this.animation;
     const theme = this.theme;
-    const lerp = (a, b) => a + (b - a) * moveT;
+    const glideT = easeOutCubic(progress);
+    const stepT = easeInQuad(progress);
+    const easeFor = (box) => (box === BOXES.SHARP ? stepT : glideT);
+    const lerp = (a, b, t) => a + (b - a) * t;
     const draw = (block) =>
       drawBlock(
         ctx,
@@ -756,15 +774,17 @@ export class BoardRenderer {
         // The target may itself have slid this turn (it was swept first), so
         // follow its own move instead of drawing it at the meeting tile.
         const targetMove = moveByBlockId.get(mergeEv.targetId);
+        const targetT = targetMove ? easeFor(targetMove.box) : 0;
         draw({
-          x: targetMove ? lerp(targetMove.fromX, targetMove.toX) : mergeEv.toX,
-          y: targetMove ? lerp(targetMove.fromY, targetMove.toY) : mergeEv.toY,
+          x: targetMove ? lerp(targetMove.fromX, targetMove.toX, targetT) : mergeEv.toX,
+          y: targetMove ? lerp(targetMove.fromY, targetMove.toY, targetT) : mergeEv.toY,
           box: mergeEv.targetBox,
           glyph: mergeEv.targetGlyph,
         });
+        const movingT = easeFor(mergeEv.movingBox);
         draw({
-          x: lerp(mergeEv.fromX, mergeEv.toX),
-          y: lerp(mergeEv.fromY, mergeEv.toY),
+          x: lerp(mergeEv.fromX, mergeEv.toX, movingT),
+          y: lerp(mergeEv.fromY, mergeEv.toY, movingT),
           box: mergeEv.movingBox,
           glyph: mergeEv.movingGlyph,
         });
@@ -773,7 +793,8 @@ export class BoardRenderer {
 
       const moveEv = moveByBlockId.get(block.id);
       if (moveEv) {
-        draw({ ...block, x: lerp(moveEv.fromX, moveEv.toX), y: lerp(moveEv.fromY, moveEv.toY) });
+        const t = easeFor(moveEv.box);
+        draw({ ...block, x: lerp(moveEv.fromX, moveEv.toX, t), y: lerp(moveEv.fromY, moveEv.toY, t) });
         continue;
       }
 
