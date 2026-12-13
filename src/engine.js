@@ -71,18 +71,38 @@ export function isSocketSatisfied(socket, block) {
 export function checkWin(state) {
   if (!state.sockets || state.sockets.length === 0) return false;
 
-  const byCoord = new Map();
-  for (const block of state.blocks) {
-    byCoord.set(`${block.x},${block.y}`, block);
-  }
-
+  // Boards hold few blocks and sockets, so a direct scan beats building a lookup map,
+  // and this runs once per solver step.
+  const { blocks } = state;
   for (const socket of state.sockets) {
-    const resting = byCoord.get(`${socket.x},${socket.y}`);
+    let resting = null;
+    for (const block of blocks) {
+      if (block.x === socket.x && block.y === socket.y) {
+        resting = block;
+        break;
+      }
+    }
     if (!isSocketSatisfied(socket, resting)) {
       return false;
     }
   }
   return true;
+}
+
+const sweepCache = new Map();
+
+/**
+ * Front-to-back visit order for one swipe. Cached per board size and direction
+ * because the solver calls `step` many thousands of times on the same board.
+ */
+function getSweepCoordinates(width, height, directionName) {
+  const cacheKey = `${width}x${height}:${directionName}`;
+  let coords = sweepCache.get(cacheKey);
+  if (!coords) {
+    coords = buildSweepCoordinates(width, height, directionName);
+    sweepCache.set(cacheKey, coords);
+  }
+  return coords;
 }
 
 function buildSweepCoordinates(width, height, directionName) {
@@ -133,7 +153,7 @@ export function step(state, directionName, options = {}) {
   const events = [];
   let moved = false;
 
-  const coords = buildSweepCoordinates(width, height, directionName);
+  const coords = getSweepCoordinates(width, height, directionName);
 
   for (const [x, y] of coords) {
     const block = grid[y][x];
