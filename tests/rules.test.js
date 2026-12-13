@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { BOXES, GLYPHS, TILES } from "../src/constants.js";
+import { createInitialState, step } from "../src/engine.js";
+import {
+  createDefaultRules,
+  normalizeRules,
+  splitPack,
+  toStepOptions,
+  validateRules,
+} from "../src/rules.js";
+import { randomWinRate, solveLevel } from "../src/solver.js";
+
+function makeLevel(rows, blocks, sockets = []) {
+  return {
+    id: "t",
+    width: rows[0].length,
+    height: rows.length,
+    tiles: rows.map((r) => Array.from(r, (c) => (c === "#" ? TILES.WALL : TILES.FLOOR))),
+    sockets,
+    blocks,
+  };
+}
+
+describe("rules.js — editable rulesets", () => {
+  it("default rules are valid and match the built-in recipes", () => {
+    const rules = createDefaultRules();
+    assert.equal(validateRules(rules).valid, true);
+    assert.equal(rules.recipes.length, 3);
+    assert.deepEqual(rules.physics, {
+      allowChainMerge: false,
+      sharpSteps: 1,
+      inheritBox: "moving",
+    });
+  });
+
+  it("normalizes junk input to safe defaults and clamps sharpSteps", () => {
+    const rules = normalizeRules({
+      recipes: [{ movingGlyph: "dot", targetGlyph: "dot", resultGlyph: "cross", axis: "diagonal" }],
+      physics: { sharpSteps: 99, inheritBox: "nope", allowChainMerge: "yes" },
+    });
+    assert.equal(rules.recipes[0].axis, "any");
+    assert.equal(rules.physics.sharpSteps, 4);
+    assert.equal(rules.physics.inheritBox, "moving");
+    assert.equal(rules.physics.allowChainMerge, false);
+  });
+
+  it("flags unknown glyphs, duplicate ids and impossible axis/direction combos", () => {
+    const rules = normalizeRules({
+      recipes: [
+        { id: "a", movingGlyph: "dot", targetGlyph: "star", resultGlyph: "dot" },
+        {
+          id: "a",
+          movingGlyph: "dot",
+          targetGlyph: "dot",
+          resultGlyph: "dot",
+          axis: "vertical",
+          direction: "left",
+        },
+      ],
+    });
+    const { valid, errors } = validateRules(rules);
+    assert.equal(valid, false);
+    assert.equal(errors.length, 3);
+  });
+
+  it("splitPack accepts legacy room arrays and { rules, rooms } packs", () => {
+    assert.deepEqual(splitPack([{ id: "01" }]), { rooms: [{ id: "01" }], rules: null });
+    const pack = splitPack({ rules: { physics: { sharpSteps: 2 } }, rooms: [] });
+    assert.equal(pack.rules.physics.sharpSteps, 2);
+    assert.equal(splitPack({ id: "01" }), null);
+  });
+});
+
+describe("engine physics options driven by rules", () => {
+  it("sharpSteps controls how far Sharp blocks move", () => {
+    const state = createInitialState(
+      makeLevel(
+        ["#######", "#.....#", "#######"],
+        [{ x: 1, y: 1, box: BOXES.SHARP, glyph: GLYPHS.DOT }],
+      ),
+    );
+    const rules = createDefaultRules();
+    rules.physics.sharpSteps = 3;
+    const res = step(state, "right", toStepOptions(rules));
+    assert.equal(res.state.blocks[0].x, 4);
+  });
+
+  it("inheritBox 'target' gives the merged block the target's box", () => {
+    const state = createInitialState(
+      makeLevel(
+        ["#####", "#...#", "#####"],
+        [
+          { x: 1, y: 1, box: BOXES.ROUNDED, glyph: GLYPHS.DOT },
+          { x: 3, y: 1, box: BOXES.SHARP, glyph: GLYPHS.DOT },
+        ],
+      ),
+    );
+    const rules = createDefaultRules();
+    assert.equal(step(state, "right", toStepOptions(rules)).state.blocks[0].box, BOXES.ROUNDED);
+    rules.physics.inheritBox = "target";
+    assert.equal(step(state, "right", toStepOptions(rules)).state.blocks[0].box, BOXES.SHARP);
+  });
+
+  it("solver uses edited recipes: removing all recipes makes a merge room unsolvable", () => {
+    const level = makeLevel(
+      ["#####", "#...#", "#####"],
+      [
+        { x: 1, y: 1, box: BOXES.ROUNDED, glyph: GLYPHS.DOT },
+        { x: 2, y: 1, box: BOXES.ROUNDED, glyph: GLYPHS.DOT },
+      ],
+      [{ x: 3, y: 1, glyph: GLYPHS.HLINE, box: "any" }],
+    );
+    assert.equal(solveLevel(level, toStepOptions(createDefaultRules())).status, "solvable");
+    const none = normalizeRules({ recipes: [] });
+    assert.equal(solveLevel(level, toStepOptions(none)).status, "unsolvable");
+  });
+
+  it("randomWinRate is deterministic and between 0 and 1", () => {
+    const level = makeLevel(
+      ["#####", "#...#", "#####"],
+      [
+        { x: 1, y: 1, box: BOXES.ROUNDED, glyph: GLYPHS.DOT },
+        { x: 2, y: 1, box: BOXES.ROUNDED, glyph: GLYPHS.DOT },
+      ],
+      [{ x: 3, y: 1, glyph: GLYPHS.HLINE, box: "any" }],
+    );
+    const a = randomWinRate(level, { trials: 50 });
+    assert.equal(a, randomWinRate(level, { trials: 50 }));
+    assert.ok(a > 0 && a <= 1);
+  });
+});

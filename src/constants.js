@@ -145,6 +145,7 @@ export const THEMES = Object.freeze({
 
 export const STORAGE_KEYS = Object.freeze({
   EDITOR_ROOMS: "silentblock.editor.rooms.v1",
+  EDITOR_RULES: "silentblock.editor.rules.v1",
   THEME: "silentblock.theme.v1",
 });
 

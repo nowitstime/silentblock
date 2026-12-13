@@ -12,6 +12,8 @@ export function solveLevel(level, options = {}) {
   const stepOptions = {
     recipes: options.recipes ?? DEFAULT_RECIPES,
     allowChainMerge: options.allowChainMerge ?? false,
+    sharpSteps: options.sharpSteps ?? 1,
+    inheritBox: options.inheritBox ?? "moving",
   };
 
   if (!level.sockets || level.sockets.length === 0) {
@@ -96,4 +98,45 @@ export function solveLevel(level, options = {}) {
     moves: [],
     statesExplored: visited.size,
   };
+}
+
+/**
+ * Estimate how often random swipes clear a room (a rough "too easy?" signal).
+ * Uses a seeded PRNG so results are stable between runs.
+ */
+export function randomWinRate(level, options = {}) {
+  const trials = options.trials ?? 200;
+  const maxMoves = options.maxMoves ?? 30;
+  const stepOptions = {
+    recipes: options.recipes ?? DEFAULT_RECIPES,
+    allowChainMerge: options.allowChainMerge ?? false,
+    sharpSteps: options.sharpSteps ?? 1,
+    inheritBox: options.inheritBox ?? "moving",
+  };
+  if (!level.sockets || level.sockets.length === 0) return 0;
+
+  let seed = options.seed ?? 1;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  const initial = createInitialState(level);
+  if (checkWin(initial)) return 1;
+
+  let wins = 0;
+  for (let t = 0; t < trials; t++) {
+    let state = initial;
+    for (let m = 0; m < maxMoves; m++) {
+      const dir = DIRECTION_ORDER[Math.floor(rand() * 4)];
+      const result = step(state, dir, stepOptions);
+      if (!result.moved) continue;
+      state = result.state;
+      if (result.won) {
+        wins += 1;
+        break;
+      }
+    }
+  }
+  return wins / trials;
 }
