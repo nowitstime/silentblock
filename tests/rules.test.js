@@ -156,3 +156,33 @@ describe("counting preset and thin-wall helper", () => {
     assert.equal(isOuterWall(tiles, 1, 1), false);
   });
 });
+
+describe("dot shapes preset", () => {
+  it("joins dots along the swipe axis: side by side, stacked, row, L and square", async () => {
+    const { RULE_PRESETS } = await import("../src/rules.js");
+    const rules = normalizeRules(RULE_PRESETS.shapes.rules);
+    assert.equal(validateRules(rules).valid, true);
+    const opts = toStepOptions(rules);
+    const pair = (a, b, rows, dir) =>
+      step(
+        createInitialState(
+          makeLevel(rows, [
+            { x: 1, y: 1, box: BOXES.ROUNDED, glyph: a },
+            dir === "right"
+              ? { x: 2, y: 1, box: BOXES.ROUNDED, glyph: b }
+              : { x: 1, y: 2, box: BOXES.ROUNDED, glyph: b },
+          ])
+        ),
+        dir,
+        opts
+      ).state.blocks[0].glyph;
+    const row = ["####", "#..#", "####"];
+    const col = ["###", "#.#", "#.#", "###"];
+    assert.equal(pair(GLYPHS.DOT, GLYPHS.DOT, row, "right"), GLYPHS.DOT2H);
+    assert.equal(pair(GLYPHS.DOT, GLYPHS.DOT, col, "down"), GLYPHS.DOT2V);
+    assert.equal(pair(GLYPHS.DOT2H, GLYPHS.DOT, row, "right"), GLYPHS.DOT3H);
+    assert.equal(pair(GLYPHS.DOT2H, GLYPHS.DOT, col, "down"), GLYPHS.DOT3L);
+    assert.equal(pair(GLYPHS.DOT2H, GLYPHS.DOT2H, col, "down"), GLYPHS.DOT4);
+    assert.equal(pair(GLYPHS.DOT3L, GLYPHS.DOT, row, "right"), GLYPHS.DOT4);
+  });
+});

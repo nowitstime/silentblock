@@ -119,11 +119,12 @@ export function splitPack(parsed) {
   return null;
 }
 
-const sym = (id, movingGlyph, targetGlyph, resultGlyph) => ({
+const sym = (id, movingGlyph, targetGlyph, resultGlyph, axis = "any") => ({
   id,
   movingGlyph,
   targetGlyph,
   resultGlyph,
+  axis,
   symmetric: true,
 });
 
@@ -132,11 +133,29 @@ const sym = (id, movingGlyph, targetGlyph, resultGlyph) => ({
  */
 export const RULE_PRESETS = Object.freeze({
   lines: Object.freeze({
-    label: "Lines (dot + dot → line)",
+    label: "Lines (original)",
     rules: { recipes: DEFAULT_RECIPES, physics: DEFAULT_PHYSICS },
   }),
+  shapes: Object.freeze({
+    label: "Dot shapes",
+    rules: {
+      recipes: [
+        sym("dot-dot-h", GLYPHS.DOT, GLYPHS.DOT, GLYPHS.DOT2H, "horizontal"),
+        sym("dot-dot-v", GLYPHS.DOT, GLYPHS.DOT, GLYPHS.DOT2V, "vertical"),
+        sym("dot2h-dot-h", GLYPHS.DOT2H, GLYPHS.DOT, GLYPHS.DOT3H, "horizontal"),
+        sym("dot2h-dot-v", GLYPHS.DOT2H, GLYPHS.DOT, GLYPHS.DOT3L, "vertical"),
+        sym("dot2v-dot-v", GLYPHS.DOT2V, GLYPHS.DOT, GLYPHS.DOT3V, "vertical"),
+        sym("dot2v-dot-h", GLYPHS.DOT2V, GLYPHS.DOT, GLYPHS.DOT3L, "horizontal"),
+        sym("dot2h-dot2h-v", GLYPHS.DOT2H, GLYPHS.DOT2H, GLYPHS.DOT4, "vertical"),
+        sym("dot2v-dot2v-h", GLYPHS.DOT2V, GLYPHS.DOT2V, GLYPHS.DOT4, "horizontal"),
+        sym("dot3l-dot", GLYPHS.DOT3L, GLYPHS.DOT, GLYPHS.DOT4),
+        sym("hline-vline", GLYPHS.HLINE, GLYPHS.VLINE, GLYPHS.CROSS),
+      ],
+      physics: DEFAULT_PHYSICS,
+    },
+  }),
   counting: Object.freeze({
-    label: "Counting (dots count up 1 → 4)",
+    label: "Counting",
     rules: {
       recipes: [
         sym("dot-dot", GLYPHS.DOT, GLYPHS.DOT, GLYPHS.DOT2),

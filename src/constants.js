@@ -28,6 +28,11 @@ export const GLYPHS = Object.freeze({
   DOT2: "dot2",
   DOT3: "dot3",
   DOT4: "dot4",
+  DOT2H: "dot2h",
+  DOT2V: "dot2v",
+  DOT3H: "dot3h",
+  DOT3V: "dot3v",
+  DOT3L: "dot3l",
   HLINE: "hline",
   VLINE: "vline",
   CROSS: "cross",
@@ -35,12 +40,17 @@ export const GLYPHS = Object.freeze({
 
 export const GLYPH_META = Object.freeze([
   Object.freeze({ id: GLYPHS.DOT, label: "Dot", symbol: "●" }),
-  Object.freeze({ id: GLYPHS.DOT2, label: "2 Dots", symbol: "⚁" }),
-  Object.freeze({ id: GLYPHS.DOT3, label: "3 Dots", symbol: "⚂" }),
+  Object.freeze({ id: GLYPHS.DOT2H, label: "2 Dots Side by Side", symbol: "‥" }),
+  Object.freeze({ id: GLYPHS.DOT2V, label: "2 Dots Stacked", symbol: "∶" }),
+  Object.freeze({ id: GLYPHS.DOT3H, label: "3 Dots Row", symbol: "…" }),
+  Object.freeze({ id: GLYPHS.DOT3V, label: "3 Dots Column", symbol: "⋮" }),
+  Object.freeze({ id: GLYPHS.DOT3L, label: "3 Dots L", symbol: "⠣" }),
   Object.freeze({ id: GLYPHS.DOT4, label: "4 Dots", symbol: "⚃" }),
   Object.freeze({ id: GLYPHS.HLINE, label: "H-Line", symbol: "━" }),
   Object.freeze({ id: GLYPHS.VLINE, label: "V-Line", symbol: "┃" }),
   Object.freeze({ id: GLYPHS.CROSS, label: "Cross", symbol: "╋" }),
+  Object.freeze({ id: GLYPHS.DOT2, label: "2 Dots (Diagonal)", symbol: "⚁" }),
+  Object.freeze({ id: GLYPHS.DOT3, label: "3 Dots (Diagonal)", symbol: "⚂" }),
 ]);
 
 export const VALID_TILES = new Set(Object.values(TILES));
