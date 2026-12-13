@@ -7,7 +7,14 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <title>Silentblock</title>
-    <link rel="stylesheet" href="./src/styles.css" />
+    <script>
+      // GitHub Pages lets browsers cache files for 10 minutes. Stamp the stylesheet and the
+      // entry script with this page's publish time, so a freshly published page never runs
+      // with a stylesheet or script left over from the previous version.
+      window.SB_BUILD = Date.parse(document.lastModified) || Date.now();
+      document.write('<link rel="stylesheet" href="./src/styles.css?v=' + window.SB_BUILD + '" />');
+    </script>
+    <noscript><link rel="stylesheet" href="./src/styles.css" /></noscript>
   </head>
   <body class="game-body">
     <main class="game-shell">
@@ -57,6 +64,8 @@
       </footer>
     </main>
 
-    <script type="module" src="./src/game.js"></script>
+    <script type="module">
+      import(`./src/game.js?v=${window.SB_BUILD}`);
+    </script>
   </body>
 </html>

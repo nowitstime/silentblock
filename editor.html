@@ -4,7 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Silentblock — Level Editor</title>
-    <link rel="stylesheet" href="./src/styles.css" />
+    <script>
+      // GitHub Pages lets browsers cache files for 10 minutes. Stamp the stylesheet and the
+      // entry script with this page's publish time, so a freshly published page never runs
+      // with a stylesheet or script left over from the previous version.
+      window.SB_BUILD = Date.parse(document.lastModified) || Date.now();
+      document.write('<link rel="stylesheet" href="./src/styles.css?v=' + window.SB_BUILD + '" />');
+    </script>
+    <noscript><link rel="stylesheet" href="./src/styles.css" /></noscript>
   </head>
   <body class="editor-body">
     <header class="editor-topbar">
@@ -274,6 +281,8 @@
       </aside>
     </div>
 
-    <script type="module" src="./src/editor.js"></script>
+    <script type="module">
+      import(`./src/editor.js?v=${window.SB_BUILD}`);
+    </script>
   </body>
 </html>
