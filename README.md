@@ -2,7 +2,7 @@
 
 A minimalist, black-and-white deterministic puzzle game fusing *2048*'s global simultaneous movement and merging with *Sokoban*'s spatial deduction and *Void Stranger*'s cryptic, wordless discovery.
 
-> **Status:** Pre-v1 repository setup & design phase (no game code committed yet).  
+> **Status:** v1 Playable Core & Visual Level Editor  
 > Read the full design specification in [`docs/GDD.md`](docs/GDD.md).
 
 ## Core Pillars
@@ -16,38 +16,56 @@ A minimalist, black-and-white deterministic puzzle game fusing *2048*'s global s
 
 ```text
 silentblock/
-├── README.md          # Project overview and workflow
+├── index.html         # Playable HTML5 Canvas + Vanilla JS game (v1)
+├── editor.html        # Dedicated Visual Level Editor + BFS solver + live palette switcher
+├── package.json       # Minimal ES module manifest for `node --test` (zero dependencies)
+├── src/
+│   ├── constants.js   # Directions, tile/box/glyph constants, grayscale theme presets
+│   ├── recipes.js     # Configurable specificity-ranked merge matrix
+│   ├── engine.js      # Pure deterministic front-to-back board resolution & win checks
+│   ├── solver.js      # Capped BFS solvability & minimum-move finder
+│   ├── levels.js      # Level validation, normalization & 6 starter sandbox rooms
+│   ├── renderer.js    # High-DPI Canvas vector renderer & tween engine
+│   ├── input.js       # Touch swipe, keyboard controls & 1-move input buffer
+│   ├── game.js        # Game page controller
+│   ├── editor.js      # Level Editor controller
+│   └── styles.css     # Shared minimalist monochrome UI styles
 ├── docs/
-│   └── GDD.md         # Game Design Document & open design decisions
+│   └── GDD.md         # Game Design Document & decision tracker
 ├── levels/
-│   └── README.md      # ASCII room authoring notes & future level drafts
-├── tests/
-│   └── README.md      # Deterministic engine & puzzle verification notes
-└── index.html         # (Planned for v1) Single-file HTML5 Canvas + Vanilla JS game
+│   └── README.md      # Structured room format reference
+└── tests/
+    ├── recipes.test.js
+    ├── engine.test.js
+    ├── solver.test.js
+    └── levels.test.js
 ```
-
-## Planned Tech Stack (v1)
-
-- **Runtime:** Single-file HTML5 Canvas + Vanilla JavaScript (zero external assets or runtime dependencies; deploys directly via GitHub Pages).
-- **Controls:** Touch swipe (mobile-first), Arrow Keys / WASD, `Z` (Undo), `R` (Reset).
-- **Audio (v3):** Procedural Web Audio API sound effects.
 
 ## Local Development Workflow
 
-Once v1 code is added, no build step or package manager is required:
+No build step or package installation is required:
 
 ```bash
-# Serve locally for desktop/mobile browser testing
+# Serve locally for desktop/mobile browser testing (needed for native ES modules)
 python3 -m http.server 8000
 
-# Run deterministic engine/level unit tests (Node 20+ built-in test runner)
+# Open:
+#   Game:   http://localhost:8000/index.html
+#   Editor: http://localhost:8000/editor.html
+
+# Run automated deterministic engine, recipe, solver & level tests (Node 20+)
 node --test
 ```
+
+## Controls
+
+- **Touch:** Swipe anywhere on the board.
+- **Keyboard:** Arrow Keys or `W` `A` `S` `D` to shift, `Z` (or `Backspace`) to Undo, `R` to Reset.
 
 ## Roadmap
 
 | Phase | Focus |
 |---|---|
-| **v1: Playable Core** | Floors, walls, sockets, sliders, 1-steppers, configurable recipes, unlimited undo, linear rooms |
-| **v2: Cryptic Depth** | Special-behavior glyphs, Over-Socket warps, voids, cracked walls, hidden map layer |
+| **v1: Playable Core & Editor** | Floors, walls, open & box-typed sockets, sliders, 1-steppers, specificity-based configurable recipes, unlimited undo, 6 sandbox rooms, separate `editor.html` with BFS solver & live palette preview |
+| **v2: Cryptic Depth** | Special-behavior glyphs, Over-Socket warps, voids, cracked walls, hidden map layer, v2 editor tools |
 | **v3: Polish & Juice** | Procedural Web Audio SFX, room transitions, deadlock feedback, `localStorage` persistence |

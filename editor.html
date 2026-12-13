@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Silentblock — Level Editor</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body class="editor-body">
+    <header class="editor-topbar">
+      <div class="editor-brand">
+        <h1>Silentblock / Editor</h1>
+      </div>
+
+      <div class="editor-topbar-controls">
+        <div id="theme-pills" class="theme-pills" role="group" aria-label="Color theme presets"></div>
+        <button id="toggle-playtest-btn" class="btn btn-primary" type="button">Playtest</button>
+        <a id="play-pack-link" class="btn" href="./index.html?pack=editor">Open in Game</a>
+      </div>
+    </header>
+
+    <div class="editor-workspace">
+      <!-- Left panel: Room list -->
+      <aside class="editor-panel editor-panel-left" aria-label="Room list">
+        <div class="panel-section">
+          <div class="panel-label">Rooms</div>
+          <div id="room-list" class="room-list"></div>
+          <div class="btn-row">
+            <button id="new-room-btn" class="btn btn-sm" type="button">+ New</button>
+            <button id="dup-room-btn" class="btn btn-sm" type="button">Duplicate</button>
+          </div>
+          <div class="btn-row">
+            <button id="move-up-btn" class="btn btn-sm" type="button">Move &#8593;</button>
+            <button id="move-down-btn" class="btn btn-sm" type="button">Move &#8595;</button>
+            <button id="del-room-btn" class="btn btn-sm" type="button">Delete</button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="panel-label">Pack Storage</div>
+          <button id="reset-defaults-btn" class="btn btn-sm" type="button">Reset to Default Rooms</button>
+          <div class="tool-hint">
+            Edits auto-save in your browser's localStorage so you can refresh or open the pack directly in the game.
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center stage: Live Canvas + Playtest & BFS Solver -->
+      <main class="editor-center">
+        <div class="editor-stage-bar">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span id="mode-badge" class="editor-mode-badge">Edit Mode</span>
+            <span id="stage-info" class="status-msg"></span>
+          </div>
+
+          <div class="btn-row" style="flex:0 0 auto;">
+            <button id="toggle-coords-btn" class="btn btn-sm" type="button">Coords</button>
+            <button id="play-undo-btn" class="btn btn-sm" type="button" hidden>Undo (Z)</button>
+            <button id="play-reset-btn" class="btn btn-sm" type="button" hidden>Reset (R)</button>
+          </div>
+        </div>
+
+        <div id="editor-canvas-wrap" class="editor-canvas-wrap">
+          <canvas id="editor-canvas"></canvas>
+          <div id="playtest-banner" class="playtest-banner" hidden>CLEARED</div>
+        </div>
+
+        <section class="solver-box" aria-label="Solvability checker">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span class="panel-label">BFS Solvability Checker</span>
+            <div class="btn-row" style="flex:0 0 auto;">
+              <button id="check-solvable-btn" class="btn btn-sm btn-primary" type="button">Check Solvable</button>
+              <button id="replay-solution-btn" class="btn btn-sm" type="button" disabled>Watch Solution</button>
+            </div>
+          </div>
+          <div id="solver-result" class="solver-result">
+            Click "Check Solvable" to find the shortest move sequence or detect dead rooms.
+          </div>
+        </section>
+      </main>
+
+      <!-- Right panel: Room properties, Paint palette, JSON import/export -->
+      <aside class="editor-panel editor-panel-right" aria-label="Editing tools">
+        <div class="panel-section">
+          <div class="panel-label">Room Properties</div>
+          <div class="field-grid">
+            <div class="field">
+              <label for="room-id-input">Room ID</label>
+              <input id="room-id-input" type="text" maxlength="8" />
+            </div>
+            <div class="field">
+              <label for="room-name-input">Label</label>
+              <input id="room-name-input" type="text" maxlength="32" />
+            </div>
+            <div class="field">
+              <label for="room-width-select">Width</label>
+              <select id="room-width-select"></select>
+            </div>
+            <div class="field">
+              <label for="room-height-select">Height</label>
+              <select id="room-height-select"></select>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="border-walls-btn" class="btn btn-sm" type="button">Border Walls</button>
+            <button id="clear-interior-btn" class="btn btn-sm" type="button">Clear Floor</button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="panel-label">Terrain Brush</div>
+          <div class="tool-grid">
+            <button id="tool-floor" class="btn btn-sm" type="button" data-tool="floor">Floor</button>
+            <button id="tool-wall" class="btn btn-sm" type="button" data-tool="wall">Wall</button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="panel-label">Block Brush (Outer Box + Glyph)</div>
+          <div class="tool-grid">
+            <button id="tool-block" class="btn btn-sm" type="button" data-tool="block">Place Block</button>
+            <button id="tool-erase-block" class="btn btn-sm" type="button" data-tool="erase-block">Erase Block</button>
+          </div>
+          <div class="tool-grid">
+            <button id="block-box-rounded" class="btn btn-sm" type="button" data-block-box="rounded">Rounded (Slide)</button>
+            <button id="block-box-sharp" class="btn btn-sm" type="button" data-block-box="sharp">Sharp (1-Step)</button>
+          </div>
+          <div id="block-glyph-grid" class="tool-grid-4"></div>
+        </div>
+
+        <div class="panel-section">
+          <div class="panel-label">Socket Brush (Goal Tile)</div>
+          <div class="tool-grid">
+            <button id="tool-socket" class="btn btn-sm" type="button" data-tool="socket">Place Socket</button>
+            <button id="tool-erase-socket" class="btn btn-sm" type="button" data-tool="erase-socket">Erase Socket</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-sm" type="button" data-socket-box="any">Any Box</button>
+            <button class="btn btn-sm" type="button" data-socket-box="rounded">Rounded</button>
+            <button class="btn btn-sm" type="button" data-socket-box="sharp">Sharp</button>
+          </div>
+          <div id="socket-glyph-grid" class="tool-grid-4"></div>
+          <div class="tool-hint">
+            Blocks and sockets sit on separate layers—painting a block onto a socket keeps both. Right-click clears a tile's block/socket.
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="panel-label">JSON Import / Export</div>
+          <div class="btn-row">
+            <button id="export-room-btn" class="btn btn-sm" type="button">Export Room</button>
+            <button id="export-all-btn" class="btn btn-sm" type="button">Export All</button>
+          </div>
+          <textarea
+            id="json-textarea"
+            class="json-area"
+            placeholder="Paste a single room JSON object or an array of rooms to import..."
+          ></textarea>
+          <div class="btn-row">
+            <button id="copy-json-btn" class="btn btn-sm" type="button">Copy JSON</button>
+            <button id="import-json-btn" class="btn btn-sm btn-primary" type="button">Import JSON</button>
+          </div>
+          <div id="json-status" class="status-msg" aria-live="polite"></div>
+        </div>
+      </aside>
+    </div>
+
+    <script type="module" src="./src/editor.js"></script>
+  </body>
+</html>

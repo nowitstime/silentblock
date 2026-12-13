@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Silentblock</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body class="game-body">
+    <main class="game-shell">
+      <header class="game-header" aria-label="Room navigation">
+        <button id="prev-room-btn" class="nav-ghost" type="button" title="Previous room" aria-label="Previous room">
+          &#8249;
+        </button>
+        <div id="room-number" class="room-number" aria-live="polite">01</div>
+        <button id="next-room-btn" class="nav-ghost" type="button" title="Next room" aria-label="Next room">
+          &#8250;
+        </button>
+      </header>
+
+      <section id="board-stage" class="board-stage" aria-label="Puzzle board">
+        <canvas id="board-canvas" class="board-canvas"></canvas>
+
+        <div id="clear-overlay" class="clear-overlay" hidden>
+          <div class="clear-title">Complete</div>
+          <div id="clear-sub" class="clear-sub">All sandbox rooms cleared.</div>
+          <div class="clear-actions">
+            <button id="replay-btn" class="btn btn-primary" type="button">Replay 01</button>
+            <a id="overlay-editor-link" class="btn" href="./editor.html">Level Editor</a>
+          </div>
+        </div>
+      </section>
+
+      <footer class="game-footer">
+        <div class="hud-actions">
+          <button id="undo-btn" class="icon-btn" type="button" title="Undo (Z)" aria-label="Undo">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 14 4 9l5-5" />
+              <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+            </svg>
+          </button>
+          <button id="reset-btn" class="icon-btn" type="button" title="Reset (R)" aria-label="Reset">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <path d="M3 3v5h5" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="subtle-footer-bar">
+          <a id="editor-link" class="subtle-link" href="./editor.html">Level Editor</a>
+          <span id="pack-indicator" hidden></span>
+        </div>
+      </footer>
+    </main>
+
+    <script type="module" src="./src/game.js"></script>
+  </body>
+</html>

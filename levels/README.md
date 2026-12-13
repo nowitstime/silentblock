@@ -1,16 +1,37 @@
 # Levels
 
-This directory holds ASCII room drafts, level-authoring notes, and puzzle progression ideas for **Silentblock**.
+This directory holds level data and room authoring notes for **Silentblock**.
 
-## ASCII Level Spec (`[?]` Open)
+## Structured Room Format
 
-Before authoring the first room sequence (`01`, `02`, `03`...), finalize the ASCII representation in [`docs/GDD.md`](../docs/GDD.md)—specifically how to represent **multi-attribute tiles** such as a block starting on top of a floor socket.
+Each room is stored as a plain JSON/JS object inside a list of rooms, keeping terrain, sockets, and blocks cleanly separated so multi-attribute tiles (blocks starting on sockets, box-typed sockets, and future v2 tiles/behaviors) need no cryptic character hacks:
 
-### Candidate Conventions to Choose From
+```json
+{
+  "id": "01",
+  "width": 5,
+  "height": 4,
+  "tiles": [
+    ["wall", "wall",  "wall",  "wall",  "wall"],
+    ["wall", "floor", "floor", "floor", "wall"],
+    ["wall", "floor", "floor", "floor", "wall"],
+    ["wall", "wall",  "wall",  "wall",  "wall"]
+  ],
+  "sockets": [
+    { "x": 3, "y": 1, "glyph": "hline", "box": "any" }
+  ],
+  "blocks": [
+    { "x": 1, "y": 1, "box": "rounded", "glyph": "dot" },
+    { "x": 2, "y": 1, "box": "sharp",   "glyph": "dot" }
+  ]
+}
+```
 
-1. **Two-Layer ASCII Grid** *(floor/sockets layer + blocks layer)*
-   - Cleanly separates static terrain (`#` wall, `.` floor, `o`/`-`/`|`/`+` sockets) from starting blocks (`r.` rounded dot, `s-` sharp H-line, etc.), making blocks-on-sockets trivial to author and easy to extend for v2 tiles (voids, cracked walls).
-2. **Single-Grid Legend + Metadata Overrides**
-   - Uses one character per tile for the common case, with an optional list of coordinate overrides for rare stacked tiles (e.g., `sockets: [[1, 2, "dot"]]`).
+### Field Notes
+- `tiles`: 2D array (`tiles[y][x]`) of terrain types (`"floor"`, `"wall"`, and future `"void"`, `"cracked_wall"`, etc.).
+- `sockets`: Array of `{ x, y, glyph, box }` where `box` defaults to `"any"` (dotted glyph only) or can require `"rounded"` / `"sharp"` (subtle rounded or sharp corner outline).
+- `blocks`: Array of `{ x, y, box, glyph }` (extensible for future block flags/behaviors).
 
-Once finalized, record the legend in `docs/GDD.md` and begin adding room files here.
+## Level Editor Integration
+
+`editor.html` edits this format directly—letting you resize grids, paint tiles/sockets/blocks, 1-click playtest, manage a room list, and import/export clean JSON.
