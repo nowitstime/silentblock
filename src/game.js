@@ -1,9 +1,10 @@
 import { DEFAULT_THEME, STORAGE_KEYS, THEMES, getTheme } from "./constants.js";
-import { cloneState, createInitialState, step } from "./engine.js";
+import { createInitialState } from "./engine.js";
 import { createInputController } from "./input.js";
 import { DEFAULT_LEVELS, cloneLevels, normalizeLevel, validateLevel } from "./levels.js";
 import { DEFAULT_RECIPES } from "./recipes.js";
-import { BoardRenderer } from "./renderer.js";
+import { createPlayback } from "./playback.js";
+import { BoardRenderer, MOTION } from "./renderer.js";
 
 function applyDocumentTheme(themeId) {
   const theme = getTheme(themeId);
@@ -101,103 +102,78 @@ const renderer = new BoardRenderer(canvasEl, {
 });
 
 let roomIndex = resolveInitialRoomIndex(levels, params.get("room"));
-let currentState = null;
-let undoStack = [];
-// Small FIFO so fast swipes/keys are played in order, never dropped
-const MAX_QUEUED_DIRECTIONS = 3;
-let queuedDirections = [];
 let isClearing = false;
 let clearTimeoutId = null;
+
+const playback = createPlayback({
+  renderer,
+  getStepOptions: () => ({ recipes: DEFAULT_RECIPES, allowChainMerge: false }),
+  onChange: updateHud,
+  onWin: handleWin,
+});
 
 function cancelClearBeat() {
   if (clearTimeoutId !== null) {
     clearTimeout(clearTimeoutId);
     clearTimeoutId = null;
   }
+  if (isClearing) renderer.clearFade();
   isClearing = false;
 }
 
 function updateHud() {
   const room = levels[roomIndex];
-  roomNumberEl.textContent = room.id;
+  if (roomNumberEl.textContent !== room.id) {
+    roomNumberEl.textContent = room.id;
+    // Restart the CSS tick-in so the new number reads as a change.
+    roomNumberEl.classList.remove("is-changing");
+    void roomNumberEl.offsetWidth;
+    roomNumberEl.classList.add("is-changing");
+  }
   roomNumberEl.title = room.name || `Room ${room.id}`;
   prevRoomBtn.disabled = roomIndex <= 0;
   nextRoomBtn.disabled = roomIndex >= levels.length - 1;
-  undoBtn.disabled = undoStack.length === 0;
+  undoBtn.disabled = !playback.canUndo();
 }
 
 function loadRoom(index) {
   cancelClearBeat();
-  queuedDirections = [];
   clearOverlayEl.hidden = true;
   roomIndex = Math.max(0, Math.min(levels.length - 1, index));
-  currentState = createInitialState(levels[roomIndex]);
-  undoStack = [];
-  renderer.setState(currentState);
-  updateHud();
+  playback.load(createInitialState(levels[roomIndex]), { enter: true });
 }
 
+/** Win beat: ripple the filled sockets, fade the board out, then bring in the next room. */
 function handleWin() {
   isClearing = true;
-  queuedDirections = [];
+  const celebrateMs = renderer.celebrate();
   clearTimeoutId = setTimeout(() => {
-    clearTimeoutId = null;
-    isClearing = false;
-    if (roomIndex < levels.length - 1) {
-      loadRoom(roomIndex + 1);
-    } else {
-      clearSubEl.textContent = isEditorPack
-        ? `Cleared all ${levels.length} editor rooms.`
-        : `Cleared all ${levels.length} sandbox rooms.`;
-      clearOverlayEl.hidden = false;
-    }
-  }, 420);
+    const fadeMs = renderer.fadeOut(MOTION.exitMs);
+    clearTimeoutId = setTimeout(() => {
+      clearTimeoutId = null;
+      isClearing = false;
+      if (roomIndex < levels.length - 1) {
+        loadRoom(roomIndex + 1);
+      } else {
+        renderer.clearFade();
+        clearSubEl.textContent = isEditorPack
+          ? `Cleared all ${levels.length} editor rooms.`
+          : `Cleared all ${levels.length} sandbox rooms.`;
+        clearOverlayEl.hidden = false;
+      }
+    }, fadeMs);
+  }, Math.max(260, celebrateMs));
 }
 
 function executeDirection(dir) {
   if (isClearing || !clearOverlayEl.hidden) return;
-
-  if (renderer.isAnimating()) {
-    if (queuedDirections.length < MAX_QUEUED_DIRECTIONS) queuedDirections.push(dir);
-    return;
-  }
-
-  const prevState = currentState;
-  const result = step(prevState, dir, {
-    recipes: DEFAULT_RECIPES,
-    allowChainMerge: false,
-  });
-
-  if (!result.moved) {
-    // A queued no-op move must not stall the moves queued behind it
-    if (queuedDirections.length > 0) executeDirection(queuedDirections.shift());
-    return;
-  }
-
-  undoStack.push(cloneState(prevState));
-  currentState = result.state;
-  updateHud();
-
-  renderer.animateTransition(prevState, currentState, result.events, () => {
-    if (result.won) {
-      handleWin();
-      return;
-    }
-
-    if (queuedDirections.length > 0) {
-      executeDirection(queuedDirections.shift());
-    }
-  });
+  playback.move(dir);
 }
 
 function handleUndo() {
-  if (undoStack.length === 0) return;
   cancelClearBeat();
   clearOverlayEl.hidden = true;
-  queuedDirections = [];
-  currentState = undoStack.pop();
-  renderer.setState(currentState);
-  updateHud();
+  playback.undo();
 }
 
 function handleReset() {
@@ -226,14 +202,12 @@ createInputController({
   isEnabled: () => true,
 });
 
+// Resize on the next frame so a slide in progress keeps playing instead of
+// snapping to its end state.
 const resizeObserver = new ResizeObserver(() => {
   renderer.resize();
-  renderer.render();
+  renderer.requestRender();
 });
 resizeObserver.observe(boardStageEl);
-window.addEventListener("resize", () => {
-  renderer.resize();
-  renderer.render();
-});
 
 loadRoom(roomIndex);

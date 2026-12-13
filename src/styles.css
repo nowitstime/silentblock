@@ -73,6 +73,21 @@ body {
   text-align: center;
 }
 
+.room-number.is-changing {
+  animation: room-tick-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes room-tick-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .nav-ghost {
   background: transparent;
   border: 1px solid transparent;
@@ -86,7 +101,13 @@ body {
   justify-content: center;
   cursor: pointer;
   opacity: 0.45;
-  transition: opacity 0.15s ease, border-color 0.15s ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.nav-ghost:active:not(:disabled) {
+  transform: scale(0.9);
 }
 
 .nav-ghost:hover:not(:disabled) {
@@ -129,6 +150,32 @@ body {
   backdrop-filter: blur(2px);
   text-align: center;
   padding: 24px;
+  animation: overlay-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.clear-overlay > * {
+  animation: overlay-rise 360ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.clear-overlay > :nth-child(2) {
+  animation-delay: 50ms;
+}
+
+.clear-overlay > :nth-child(3) {
+  animation-delay: 100ms;
+}
+
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes overlay-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 .clear-overlay[hidden] {
@@ -180,6 +227,8 @@ body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition: background 0.15s ease, opacity 0.15s ease, transform 0.1s ease;
 }
 
@@ -188,7 +237,15 @@ body {
 }
 
 .icon-btn:active:not(:disabled) {
-  transform: scale(0.95);
+  transform: scale(0.9);
+  transition-duration: 0.04s;
+}
+
+.icon-btn:focus-visible,
+.nav-ghost:focus-visible,
+.btn:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
 }
 
 .icon-btn:disabled {
@@ -245,11 +302,17 @@ body {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: background 0.12s ease, border-color 0.12s ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.1s ease;
 }
 
 .btn:hover:not(:disabled) {
   border-color: var(--text);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .btn:disabled {
@@ -617,5 +680,20 @@ body {
   .editor-canvas-wrap {
     min-height: 300px;
     height: 46vh;
+  }
+}
+
+/* =========================================================
+   Reduced motion: keep feedback, drop movement.
+   (The board canvas checks the same media query itself.)
+   ========================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
   }
 }
