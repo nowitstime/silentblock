@@ -1,4 +1,4 @@
-import { DEFAULT_SOLVER_LIMITS, solveLevel } from "./solver.js";
+import { ANALYSIS_LIMITS, DEFAULT_SOLVER_LIMITS, analyzeLevel, solveLevel } from "./solver.js";
 
 /**
  * Larger caps for background solving. The main-thread default (DEFAULT_SOLVER_LIMITS)
@@ -7,12 +7,16 @@ import { DEFAULT_SOLVER_LIMITS, solveLevel } from "./solver.js";
  */
 export const WORKER_SOLVER_LIMITS = Object.freeze({ maxStates: 250000, maxDepth: 50 });
 
+/** The main-thread fallback blocks the page, so it explores far less. */
+const MAIN_THREAD_ANALYSIS_LIMITS = Object.freeze({ maxStates: 20000 });
+
 const CANCELLED = Object.freeze({
   status: "cancelled",
   solvable: null,
   minMoves: null,
   moves: [],
   statesExplored: 0,
+  stats: null,
 });
 
 function cloneableOptions(options) {
@@ -76,7 +80,9 @@ export function createSolverClient() {
   // unless the caller asked for specific ones.
   function runOnMainThread(job) {
     try {
-      job.resolve(solveLevel(job.level, { ...DEFAULT_SOLVER_LIMITS, ...job.callerOptions }));
+      const run = job.kind === "analyze" ? analyzeLevel : solveLevel;
+      const caps = job.kind === "analyze" ? MAIN_THREAD_ANALYSIS_LIMITS : DEFAULT_SOLVER_LIMITS;
+      job.resolve(run(job.level, { ...caps, ...job.callerOptions }));
     } catch (err) {
       job.reject(err);
     }
@@ -92,20 +98,31 @@ export function createSolverClient() {
     resolve(CANCELLED);
   }
 
-  function solve(level, options = {}, { onProgress } = {}) {
+  function run(kind, level, options, onProgress) {
     cancel();
     const callerOptions = cloneableOptions(options);
-    const merged = { ...WORKER_SOLVER_LIMITS, ...callerOptions };
+    const caps = kind === "analyze" ? ANALYSIS_LIMITS : WORKER_SOLVER_LIMITS;
+    const merged = { ...caps, ...callerOptions };
     return new Promise((resolve, reject) => {
-      const job = { id: nextId++, level, callerOptions, resolve, reject, onProgress };
+      const job = { id: nextId++, kind, level, callerOptions, resolve, reject, onProgress };
       if (!worker) worker = spawnWorker();
       if (!worker) {
         runOnMainThread(job);
         return;
       }
       pending = job;
-      worker.postMessage({ id: job.id, level, options: merged });
+      worker.postMessage({ id: job.id, kind, level, options: merged });
     });
+  }
+
+  /** Shortest solution only (fast). */
+  function solve(level, options = {}, { onProgress } = {}) {
+    return run("solve", level, options, onProgress);
+  }
+
+  /** Full analysis: shortest solution plus play stats (see analyzeLevel). */
+  function analyze(level, options = {}, { onProgress } = {}) {
+    return run("analyze", level, options, onProgress);
   }
 
   function dispose() {
@@ -114,5 +131,5 @@ export function createSolverClient() {
     worker = null;
   }
 
-  return { solve, cancel, dispose };
+  return { solve, analyze, cancel, dispose };
 }

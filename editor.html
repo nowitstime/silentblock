@@ -53,13 +53,14 @@
             <span id="stage-info" class="status-msg"></span>
           </div>
 
-          <div class="btn-row" style="flex:0 0 auto;">
+          <div class="btn-row stage-actions">
             <button id="toggle-thin-walls-btn" class="btn btn-sm is-active" type="button" title="Draw the room's outer edge as a thin line">Thin Edges</button>
             <button id="toggle-coords-btn" class="btn btn-sm" type="button">Coords</button>
             <button id="edit-undo-btn" class="btn btn-sm" type="button" title="Undo edit (Ctrl/Cmd+Z)" disabled>Undo</button>
             <button id="edit-redo-btn" class="btn btn-sm" type="button" title="Redo edit (Ctrl/Cmd+Shift+Z)" disabled>Redo</button>
             <button id="play-undo-btn" class="btn btn-sm" type="button" hidden>Undo (Z)</button>
             <button id="play-reset-btn" class="btn btn-sm" type="button" hidden>Reset (R)</button>
+            <button id="capture-start-btn" class="btn btn-sm" type="button" hidden title="Make the board you see now this room's starting layout">Set as Start</button>
           </div>
         </div>
 
@@ -84,17 +85,38 @@
           </div>
         </section>
 
-        <section class="solver-box" aria-label="Solvability checker">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <span class="panel-label">BFS Solvability Checker</span>
-            <div class="btn-row" style="flex:0 0 auto;">
-              <button id="check-solvable-btn" class="btn btn-sm btn-primary" type="button">Check Solvable</button>
-              <button id="replay-solution-btn" class="btn btn-sm" type="button" disabled>Watch Solution</button>
-              <button id="check-all-btn" class="btn btn-sm" type="button">Check All Rooms</button>
-            </div>
+        <section class="solver-box" aria-label="Solver">
+          <div class="solver-head">
+            <span class="panel-label">Solver</span>
+            <label class="solver-rules">
+              <span>Rules</span>
+              <select id="solver-ruleset-select" class="preset-select" aria-label="Ruleset used by the solver and playtest"></select>
+            </label>
+          </div>
+          <div class="btn-row solver-actions">
+            <button id="check-solvable-btn" class="btn btn-sm btn-primary" type="button" title="Find the shortest solution and measure how the room plays">Analyze Room</button>
+            <button id="check-all-btn" class="btn btn-sm" type="button">Check All Rooms</button>
+            <label class="check-row compact" title="Run Check All Rooms once per ruleset and compare">
+              <input id="compare-rulesets" type="checkbox" />
+              <span>every ruleset</span>
+            </label>
+            <button id="solver-cancel-btn" class="btn btn-sm" type="button" hidden>Cancel</button>
+          </div>
+          <div id="solver-progress" class="solver-progress" hidden>
+            <div class="solver-bar"><span id="solver-bar-fill"></span></div>
+            <span id="solver-progress-text"></span>
           </div>
           <div id="solver-result" class="solver-result">
-            Click "Check Solvable" to find the shortest move sequence or detect dead rooms.
+            "Analyze Room" finds the shortest solution and measures how the room plays.
+          </div>
+          <div id="solver-stats" class="stat-chips" hidden></div>
+          <div id="solution-controls" class="solution-controls" hidden>
+            <div class="btn-row">
+              <button id="step-prev-btn" class="btn btn-sm" type="button" title="Step back one move">&#9664; Prev</button>
+              <button id="step-next-btn" class="btn btn-sm btn-primary" type="button" title="Play the next solution move">Next &#9654;</button>
+              <button id="replay-solution-btn" class="btn btn-sm" type="button" title="Play the whole solution">Watch</button>
+            </div>
+            <div id="step-info" class="step-info"></div>
           </div>
           <div id="check-all-result" class="check-all-result" hidden></div>
         </section>
@@ -183,12 +205,33 @@
 
         <div class="tab-panel" data-panel="rules" hidden>
           <div class="panel-section">
+            <div class="panel-label">Ruleset</div>
+            <div class="btn-row">
+              <select id="ruleset-select" class="preset-select" aria-label="Active ruleset"></select>
+            </div>
+            <div class="field">
+              <label for="ruleset-name-input">Name</label>
+              <input id="ruleset-name-input" type="text" maxlength="32" />
+            </div>
+            <div class="btn-row">
+              <button id="ruleset-dup-btn" class="btn btn-sm" type="button">Duplicate</button>
+              <button id="ruleset-new-btn" class="btn btn-sm" type="button">+ New</button>
+              <button id="ruleset-del-btn" class="btn btn-sm" type="button">Delete</button>
+            </div>
+            <div class="tool-hint">
+              A pack can hold several rulesets. Playtest, the solver and the game use the selected one;
+              tick "every ruleset" next to Check All Rooms to compare them.
+            </div>
+          </div>
+
+          <div class="panel-section">
             <div class="panel-label">Start From a Preset</div>
             <div class="btn-row">
               <select id="rule-preset-select" class="preset-select" aria-label="Rules preset"></select>
               <button id="load-preset-btn" class="btn btn-sm" type="button">Load</button>
+              <button id="preset-new-btn" class="btn btn-sm" type="button">+ As New</button>
             </div>
-            <div class="tool-hint">Loading a preset replaces your recipes and physics (Ctrl+Z undoes it).</div>
+            <div class="tool-hint">"Load" replaces this ruleset's recipes and physics (Ctrl+Z undoes it). "+ As New" adds it as a separate ruleset.</div>
           </div>
 
           <div class="panel-section">

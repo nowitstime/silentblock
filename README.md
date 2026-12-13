@@ -23,7 +23,8 @@ silentblock/
 │   ├── constants.js   # Directions, tile/box/glyph constants, grayscale theme presets
 │   ├── recipes.js     # Configurable specificity-ranked merge matrix
 │   ├── engine.js      # Pure deterministic front-to-back board resolution & win checks
-│   ├── solver.js      # Capped BFS solvability & minimum-move finder
+│   ├── solver.js      # Capped BFS solver + analyzeLevel play stats (dead ends, shortest solutions, ...)
+│   ├── solver-client.js / solver.worker.js  # Runs the solver in a Web Worker (progress, cancel)
 │   ├── levels.js      # Level validation, normalization & 6 starter sandbox rooms
 │   ├── renderer.js    # High-DPI Canvas vector renderer & tween engine
 │   ├── input.js       # Touch swipe, keyboard controls & 1-move input buffer
@@ -38,6 +39,7 @@ silentblock/
     ├── recipes.test.js
     ├── engine.test.js
     ├── solver.test.js
+    ├── analyze.test.js
     └── levels.test.js
 ```
 
