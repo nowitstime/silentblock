@@ -336,6 +336,70 @@ function drawBlock(ctx, { x, y, box, glyph, scale = 1 }, layout, theme) {
   ctx.restore();
 }
 
+const ERASE_COLOR = "#E5484D";
+
+/**
+ * Draw what a brush stamp would put on one tile at (px, py). Used for the
+ * editor's hover ghost and the "current brush" chip, so both match the board.
+ * `stamp` is { tool, box?, glyph? } (see src/brush.js).
+ */
+export function drawStampTile(ctx, stamp, px, py, tileSize, theme) {
+  const layout = { originX: px, originY: py, tileSize };
+  if (stamp.tool === "wall") {
+    ctx.fillStyle = theme.wall;
+    ctx.fillRect(px, py, tileSize, tileSize);
+  } else if (stamp.tool === "block") {
+    drawBlock(ctx, { x: 0, y: 0, box: stamp.box, glyph: stamp.glyph }, layout, theme);
+  } else if (stamp.tool === "socket") {
+    drawSocketBoxOutline(ctx, stamp.box, px, py, tileSize, theme.socketStroke);
+    drawSocketGlyphDotted(ctx, stamp.glyph, px + tileSize / 2, py + tileSize / 2, tileSize, theme.socketStroke);
+  } else if (stamp.tool === "erase") {
+    const m = tileSize * 0.3;
+    ctx.save();
+    ctx.strokeStyle = ERASE_COLOR;
+    ctx.lineWidth = Math.max(2, tileSize * 0.06);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(px + m, py + m);
+    ctx.lineTo(px + tileSize - m, py + tileSize - m);
+    ctx.moveTo(px + tileSize - m, py + m);
+    ctx.lineTo(px + m, py + tileSize - m);
+    ctx.stroke();
+    ctx.restore();
+  } else if (stamp.tool === "pick") {
+    // Crosshair: "this tile will be copied"
+    const c = tileSize / 2;
+    const r = tileSize * 0.2;
+    ctx.save();
+    ctx.strokeStyle = theme.hoverStroke;
+    ctx.lineWidth = Math.max(1.5, tileSize * 0.04);
+    ctx.beginPath();
+    ctx.arc(px + c, py + c, r, 0, Math.PI * 2);
+    ctx.moveTo(px + c, py + c - r * 1.7);
+    ctx.lineTo(px + c, py + c + r * 1.7);
+    ctx.moveTo(px + c - r * 1.7, py + c);
+    ctx.lineTo(px + c + r * 1.7, py + c);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/** Draw a brush stamp as a small framed tile (the editor's "current brush" chip). */
+export function drawStampChip(canvas, stamp, themeId, cssSize = 56) {
+  const theme = getTheme(themeId);
+  const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+  canvas.width = Math.round(cssSize * dpr);
+  canvas.height = Math.round(cssSize * dpr);
+  canvas.style.width = `${cssSize}px`;
+  canvas.style.height = `${cssSize}px`;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssSize, cssSize);
+  ctx.fillStyle = theme.floor;
+  ctx.fillRect(0, 0, cssSize, cssSize);
+  drawStampTile(ctx, stamp, 0, 0, cssSize, theme);
+}
+
 export class BoardRenderer {
   constructor(canvas, options = {}) {
     this.canvas = canvas;
@@ -350,6 +414,8 @@ export class BoardRenderer {
 
     this.state = null;
     this.hoverTile = null;
+    // Editor: the brush stamp drawn as a see-through ghost on the hovered tile
+    this.hoverPreview = null;
     this.layout = { originX: 0, originY: 0, tileSize: 48, cssWidth: 300, cssHeight: 300 };
 
     // `animation` is the one blocking slide (input waits for it). `effects` are
@@ -390,6 +456,11 @@ export class BoardRenderer {
     this.resize();
     this.render();
     if (this.fade) this.schedule();
+  }
+
+  setHoverPreview(stamp) {
+    this.hoverPreview = stamp;
+    if (this.hoverTile) this.render();
   }
 
   setHoverTile(tile) {
@@ -811,7 +882,12 @@ export class BoardRenderer {
         ctx.save();
         ctx.fillStyle = theme.hoverFill;
         ctx.fillRect(px, py, tileSize, tileSize);
-        ctx.strokeStyle = theme.hoverStroke;
+        if (this.hoverPreview) {
+          ctx.globalAlpha = this.hoverPreview.tool === "erase" || this.hoverPreview.tool === "pick" ? 1 : 0.45;
+          drawStampTile(ctx, this.hoverPreview, px, py, tileSize, theme);
+          ctx.globalAlpha = 1;
+        }
+        ctx.strokeStyle = this.hoverPreview?.tool === "erase" ? ERASE_COLOR : theme.hoverStroke;
         ctx.lineWidth = 2;
         ctx.strokeRect(px + 1, py + 1, tileSize - 2, tileSize - 2);
         ctx.restore();
