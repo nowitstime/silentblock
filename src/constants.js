@@ -25,6 +25,9 @@ export const SOCKET_BOXES = Object.freeze({
 
 export const GLYPHS = Object.freeze({
   DOT: "dot",
+  DOT2: "dot2",
+  DOT3: "dot3",
+  DOT4: "dot4",
   HLINE: "hline",
   VLINE: "vline",
   CROSS: "cross",
@@ -32,6 +35,9 @@ export const GLYPHS = Object.freeze({
 
 export const GLYPH_META = Object.freeze([
   Object.freeze({ id: GLYPHS.DOT, label: "Dot", symbol: "●" }),
+  Object.freeze({ id: GLYPHS.DOT2, label: "2 Dots", symbol: "⚁" }),
+  Object.freeze({ id: GLYPHS.DOT3, label: "3 Dots", symbol: "⚂" }),
+  Object.freeze({ id: GLYPHS.DOT4, label: "4 Dots", symbol: "⚃" }),
   Object.freeze({ id: GLYPHS.HLINE, label: "H-Line", symbol: "━" }),
   Object.freeze({ id: GLYPHS.VLINE, label: "V-Line", symbol: "┃" }),
   Object.freeze({ id: GLYPHS.CROSS, label: "Cross", symbol: "╋" }),

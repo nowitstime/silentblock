@@ -26,6 +26,7 @@ import {
   DIRECTION_OPTIONS,
   MAX_SHARP_STEPS,
   RESULT_BOX_OPTIONS,
+  RULE_PRESETS,
   RULE_BOX_OPTIONS,
   createDefaultRules,
   normalizeRecipe,
@@ -181,7 +182,9 @@ const ruleSharpStepsEl = document.getElementById("rule-sharp-steps");
 const ruleInheritBoxEl = document.getElementById("rule-inherit-box");
 const recipeListEl = document.getElementById("recipe-list");
 const addRecipeBtn = document.getElementById("add-recipe-btn");
-const resetRulesBtn = document.getElementById("reset-rules-btn");
+const presetSelectEl = document.getElementById("rule-preset-select");
+const loadPresetBtn = document.getElementById("load-preset-btn");
+const toggleThinWallsBtn = document.getElementById("toggle-thin-walls-btn");
 const rulesStatusEl = document.getElementById("rules-status");
 
 for (let n = 1; n <= MAX_SHARP_STEPS; n++) {
@@ -235,6 +238,7 @@ const renderer = new BoardRenderer(canvasEl, {
   padding: 18,
   maxTileSize: 88,
   showCoords: false,
+  ghostOuterWalls: true,
 });
 
 function currentRoom() {
@@ -409,6 +413,7 @@ function redoEdit() {
 }
 
 function renderBoard() {
+  renderer.ghostOuterWalls = !isPlaytest;
   if (isPlaytest && playState) {
     renderer.setState(playState);
     stageInfoEl.textContent = `Moves: ${playMoveCount}`;
@@ -660,6 +665,12 @@ togglePlaytestBtn.addEventListener("click", () => {
 
 playUndoBtn.addEventListener("click", handlePlayUndo);
 playResetBtn.addEventListener("click", handlePlayReset);
+
+toggleThinWallsBtn.addEventListener("click", () => {
+  renderer.thinOuterWalls = !renderer.thinOuterWalls;
+  toggleThinWallsBtn.classList.toggle("is-active", renderer.thinOuterWalls);
+  renderer.render();
+});
 
 toggleCoordsBtn.addEventListener("click", () => {
   renderer.showCoords = !renderer.showCoords;
@@ -1184,10 +1195,18 @@ addRecipeBtn.addEventListener("click", () =>
     );
   }),
 );
-resetRulesBtn.addEventListener("click", () => {
+for (const [id, preset] of Object.entries(RULE_PRESETS)) {
+  const opt = document.createElement("option");
+  opt.value = id;
+  opt.textContent = preset.label;
+  presetSelectEl.appendChild(opt);
+}
+loadPresetBtn.addEventListener("click", () => {
+  const preset = RULE_PRESETS[presetSelectEl.value];
+  if (!preset) return;
   recordHistory();
-  setRules(createDefaultRules());
-  rulesStatusEl.textContent = "Restored default rules.";
+  setRules(preset.rules);
+  rulesStatusEl.textContent = `Loaded preset: ${preset.label}.`;
 });
 
 // Check every room against the current rules

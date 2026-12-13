@@ -1,4 +1,4 @@
-import { DIRECTIONS, VALID_BOXES, VALID_GLYPHS } from "./constants.js";
+import { DIRECTIONS, GLYPHS, VALID_BOXES, VALID_GLYPHS } from "./constants.js";
 import { DEFAULT_RECIPES } from "./recipes.js";
 
 /**
@@ -118,3 +118,34 @@ export function splitPack(parsed) {
   }
   return null;
 }
+
+const sym = (id, movingGlyph, targetGlyph, resultGlyph) => ({
+  id,
+  movingGlyph,
+  targetGlyph,
+  resultGlyph,
+  symmetric: true,
+});
+
+/**
+ * Starting points for rule experiments, loadable from the editor's Rules tab.
+ */
+export const RULE_PRESETS = Object.freeze({
+  lines: Object.freeze({
+    label: "Lines (dot + dot → line)",
+    rules: { recipes: DEFAULT_RECIPES, physics: DEFAULT_PHYSICS },
+  }),
+  counting: Object.freeze({
+    label: "Counting (dots count up 1 → 4)",
+    rules: {
+      recipes: [
+        sym("dot-dot", GLYPHS.DOT, GLYPHS.DOT, GLYPHS.DOT2),
+        sym("dot2-dot", GLYPHS.DOT2, GLYPHS.DOT, GLYPHS.DOT3),
+        sym("dot3-dot", GLYPHS.DOT3, GLYPHS.DOT, GLYPHS.DOT4),
+        sym("dot2-dot2", GLYPHS.DOT2, GLYPHS.DOT2, GLYPHS.DOT4),
+        sym("hline-vline", GLYPHS.HLINE, GLYPHS.VLINE, GLYPHS.CROSS),
+      ],
+      physics: DEFAULT_PHYSICS,
+    },
+  }),
+});

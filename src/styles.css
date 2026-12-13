@@ -624,6 +624,18 @@ body {
   border-bottom-color: var(--text);
 }
 
+.preset-select {
+  flex: 1;
+  min-width: 0;
+  background: var(--page-bg);
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 5px 6px;
+  font: inherit;
+  font-size: 12px;
+}
+
 .check-row {
   display: flex;
   gap: 8px;
@@ -774,4 +786,18 @@ body {
     min-height: 300px;
     height: 46vh;
   }
+}
+
+/* Desktop: keep the board in view; side panels scroll on their own. */
+@media (min-width: 961px) {
+  .editor-body {
+    height: 100dvh;
+    overflow: hidden;
+  }
+}
+
+.tool-grid-4 .btn {
+  font-size: 17px;
+  line-height: 1;
+  padding: 5px 4px;
 }

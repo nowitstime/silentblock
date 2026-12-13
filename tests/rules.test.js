@@ -130,3 +130,29 @@ describe("engine physics options driven by rules", () => {
     assert.ok(a > 0 && a <= 1);
   });
 });
+
+describe("counting preset and thin-wall helper", () => {
+  it("counting preset is valid and counts dots up", async () => {
+    const { RULE_PRESETS } = await import("../src/rules.js");
+    const rules = normalizeRules(RULE_PRESETS.counting.rules);
+    assert.equal(validateRules(rules).valid, true);
+    const state = createInitialState(
+      makeLevel(
+        ["#####", "#...#", "#####"],
+        [
+          { x: 1, y: 1, box: BOXES.ROUNDED, glyph: GLYPHS.DOT },
+          { x: 3, y: 1, box: BOXES.ROUNDED, glyph: GLYPHS.DOT2 },
+        ]
+      )
+    );
+    assert.equal(step(state, "right", toStepOptions(rules)).state.blocks[0].glyph, GLYPHS.DOT3);
+  });
+
+  it("isOuterWall only marks walls on the board edge", async () => {
+    const { isOuterWall } = await import("../src/renderer.js");
+    const tiles = makeLevel(["#####", "#.#.#", "#####"], []).tiles;
+    assert.equal(isOuterWall(tiles, 0, 0), true);
+    assert.equal(isOuterWall(tiles, 2, 1), false);
+    assert.equal(isOuterWall(tiles, 1, 1), false);
+  });
+});

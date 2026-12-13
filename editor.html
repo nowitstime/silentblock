@@ -54,6 +54,7 @@
           </div>
 
           <div class="btn-row" style="flex:0 0 auto;">
+            <button id="toggle-thin-walls-btn" class="btn btn-sm is-active" type="button" title="Draw the room's outer edge as a thin line">Thin Edges</button>
             <button id="toggle-coords-btn" class="btn btn-sm" type="button">Coords</button>
             <button id="edit-undo-btn" class="btn btn-sm" type="button" title="Undo edit (Ctrl/Cmd+Z)" disabled>Undo</button>
             <button id="edit-redo-btn" class="btn btn-sm" type="button" title="Redo edit (Ctrl/Cmd+Shift+Z)" disabled>Redo</button>
@@ -155,7 +156,7 @@
             Blocks and sockets sit on separate layers—painting a block onto a socket keeps both. Right-click clears a tile's block/socket.
           </div>
           <div class="tool-hint">
-            Shortcuts: B block · S socket · W wall · F floor · E erase · X rounded/sharp · 1–4 glyph ·
+            Shortcuts: B block · S socket · W wall · F floor · E erase · X rounded/sharp · 1–8 glyph ·
             Alt+click copy tile into brush · Ctrl+Z / Ctrl+Shift+Z undo/redo · P playtest.
           </div>
         </div>
@@ -163,6 +164,15 @@
         </div>
 
         <div class="tab-panel" data-panel="rules" hidden>
+          <div class="panel-section">
+            <div class="panel-label">Start From a Preset</div>
+            <div class="btn-row">
+              <select id="rule-preset-select" class="preset-select" aria-label="Rules preset"></select>
+              <button id="load-preset-btn" class="btn btn-sm" type="button">Load</button>
+            </div>
+            <div class="tool-hint">Loading a preset replaces your recipes and physics (Ctrl+Z undoes it).</div>
+          </div>
+
           <div class="panel-section">
             <div class="panel-label">Physics</div>
             <label class="check-row">
@@ -193,7 +203,6 @@
             <div id="recipe-list" class="recipe-list"></div>
             <div class="btn-row">
               <button id="add-recipe-btn" class="btn btn-sm" type="button">+ Add Recipe</button>
-              <button id="reset-rules-btn" class="btn btn-sm" type="button">Default Rules</button>
             </div>
             <div id="rules-status" class="status-msg" aria-live="polite"></div>
           </div>
