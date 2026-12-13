@@ -106,17 +106,100 @@ export function toStepOptions(rules) {
 }
 
 /**
+ * Named rulesets let one pack hold several rule experiments side by side.
+ * A library is `{ active, sets: [{ id, name, rules }] }`; `active` is the id of
+ * the ruleset the editor (and the game, through the pack's `rules`) plays with.
+ */
+export const MAX_RULESET_NAME = 32;
+
+function slugify(text) {
+  return String(text ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 24);
+}
+
+/** An id based on `name` that no ruleset in `sets` uses yet. */
+export function uniqueRulesetId(sets, name) {
+  const base = slugify(name) || "rules";
+  const taken = new Set(sets.map((s) => s.id));
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
+}
+
+/** A name like "Dot shapes copy" (or "... copy 2") that no ruleset uses yet. */
+export function uniqueRulesetName(sets, name) {
+  const taken = new Set(sets.map((s) => s.name));
+  const base = String(name ?? "").trim().slice(0, MAX_RULESET_NAME) || "Rules";
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base} ${n}`)) n++;
+  return `${base} ${n}`;
+}
+
+export function createRulesetLibrary(rules = createDefaultRules(), name = "Main") {
+  return { active: "main", sets: [{ id: "main", name, rules: normalizeRules(rules) }] };
+}
+
+/**
+ * Normalize a saved library. Bad entries are dropped; an empty or missing
+ * library becomes a single "Main" ruleset built from `fallbackRules`.
+ */
+export function normalizeRulesetLibrary(raw, fallbackRules = createDefaultRules()) {
+  const sets = [];
+  if (Array.isArray(raw?.sets)) {
+    for (const entry of raw.sets) {
+      if (!entry || typeof entry !== "object" || !entry.rules) continue;
+      const name = uniqueRulesetName(sets, typeof entry.name === "string" ? entry.name : "Rules");
+      const wanted = typeof entry.id === "string" ? slugify(entry.id) : "";
+      const id = wanted && !sets.some((s) => s.id === wanted) ? wanted : uniqueRulesetId(sets, name);
+      sets.push({ id, name, rules: normalizeRules(entry.rules) });
+    }
+  }
+  if (sets.length === 0) return createRulesetLibrary(fallbackRules);
+  const active = sets.some((s) => s.id === raw.active) ? raw.active : sets[0].id;
+  return { active, sets };
+}
+
+export function activeRuleset(library) {
+  return library.sets.find((s) => s.id === library.active) ?? library.sets[0];
+}
+
+/**
  * Parse a pack in any supported shape:
  * - `[room, ...]` (legacy: rooms only)
  * - `{ rules, rooms: [...] }`
- * Returns `{ rooms, rules }` where rules is null when the pack has none.
+ * - `{ rules, rulesets: [{ id, name, rules }], activeRuleset, rooms: [...] }`
+ * Returns `{ rooms, rules, rulesets }`. `rules` is null when the pack has none;
+ * `rulesets` is a normalized library, or null when the pack has no named rulesets.
  */
 export function splitPack(parsed) {
-  if (Array.isArray(parsed)) return { rooms: parsed, rules: null };
+  if (Array.isArray(parsed)) return { rooms: parsed, rules: null, rulesets: null };
   if (parsed && typeof parsed === "object" && Array.isArray(parsed.rooms)) {
-    return { rooms: parsed.rooms, rules: parsed.rules ? normalizeRules(parsed.rules) : null };
+    const rules = parsed.rules ? normalizeRules(parsed.rules) : null;
+    let rulesets = null;
+    if (Array.isArray(parsed.rulesets) && parsed.rulesets.length > 0) {
+      rulesets = normalizeRulesetLibrary(
+        { sets: parsed.rulesets, active: parsed.activeRuleset },
+        rules ?? createDefaultRules(),
+      );
+    }
+    return { rooms: parsed.rooms, rules: rulesets ? activeRuleset(rulesets).rules : rules, rulesets };
   }
   return null;
+}
+
+/** The pack object the editor exports: the active rules stay at `rules` so older readers still work. */
+export function buildPack(library, rooms) {
+  return {
+    rules: activeRuleset(library).rules,
+    activeRuleset: library.active,
+    rulesets: library.sets,
+    rooms,
+  };
 }
 
 const sym = (id, movingGlyph, targetGlyph, resultGlyph, axis = "any") => ({
