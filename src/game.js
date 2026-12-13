@@ -4,7 +4,7 @@ import { createInputController } from "./input.js";
 import { DEFAULT_LEVELS, cloneLevels, normalizeLevel, validateLevel } from "./levels.js";
 import { createDefaultRules, normalizeRules, toStepOptions } from "./rules.js";
 import { createPlayback } from "./playback.js";
-import { BoardRenderer, MOTION } from "./renderer.js";
+import { BoardRenderer, MOTION, setMotionScale } from "./renderer.js";
 
 function applyDocumentTheme(themeId) {
   const theme = getTheme(themeId);
@@ -72,6 +72,8 @@ const savedTheme = (() => {
     return null;
   }
 })();
+// ?slowmo=4 plays every animation at quarter speed, for inspecting motion.
+setMotionScale(Number.parseFloat(params.get("slowmo")));
 const themeParam = params.get("theme");
 const initialTheme = THEMES[themeParam]
   ? themeParam

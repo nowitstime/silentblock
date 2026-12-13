@@ -30,11 +30,24 @@ export const MOTION = {
   popMs: 200,
   thunkMs: 120,
   lockMs: 260,
+  rippleMs: 340,
   bumpMs: 150,
   enterMs: 240,
   exitMs: 170,
   winStaggerMs: 55,
 };
+
+const BASE_MOTION = { ...MOTION };
+
+/**
+ * Stretch every animation by `factor` (e.g. 4 for quarter speed), to inspect
+ * motion frame by frame. All timing is by elapsed time, never frame count, so
+ * speed is the same at 60, 144 or 240 Hz; this only changes durations.
+ */
+export function setMotionScale(factor) {
+  const k = Number.isFinite(factor) && factor > 0 ? factor : 1;
+  for (const key of Object.keys(BASE_MOTION)) MOTION[key] = BASE_MOTION[key] * k;
+}
 
 const DIRECTION_VECTORS = {
   up: { dx: 0, dy: -1 },
@@ -447,7 +460,9 @@ export class BoardRenderer {
   }
 
   addEffect(effect) {
-    if (this.reducedMotion) return;
+    // Reduced motion keeps the socket lock-in (it tells you a goal was met)
+    // and drops purely decorative flourishes.
+    if (this.reducedMotion && effect.type !== "lock") return;
     this.effects.push(effect);
     this.schedule();
   }
@@ -487,10 +502,10 @@ export class BoardRenderer {
         type: "ripple",
         key,
         start: now + i * MOTION.winStaggerMs,
-        durationMs: MOTION.lockMs + 80,
+        durationMs: MOTION.rippleMs,
       });
     });
-    return keys.length === 0 ? 0 : (keys.length - 1) * MOTION.winStaggerMs + MOTION.lockMs + 80;
+    return keys.length === 0 ? 0 : (keys.length - 1) * MOTION.winStaggerMs + MOTION.rippleMs;
   }
 
   /** Fade the board out; it stays hidden until the next `setState`. */
@@ -572,7 +587,10 @@ export class BoardRenderer {
       onComplete,
     };
 
-    if (this.reducedMotion || durationMs <= 0) {
+    // Slides always play, even with reduced motion: they show where each block
+    // went, which is gameplay information, and they are short single-tile-scale
+    // moves rather than the large decorative motion the setting is meant to stop.
+    if (durationMs <= 0) {
       this.settle(anim, anim.start);
       this.render();
       if (typeof onComplete === "function") onComplete();
