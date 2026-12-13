@@ -16,7 +16,9 @@ import {
   DEFAULT_LEVELS,
   cloneLevels,
   createEmptyLevel,
+  nextFreeRoomId,
   normalizeLevel,
+  resizeLevel,
   validateLevel,
 } from "./levels.js";
 import { DEFAULT_RECIPES } from "./recipes.js";
@@ -36,22 +38,48 @@ function applyDocumentTheme(themeId) {
   return theme.id;
 }
 
-function loadSavedRooms() {
+const BACKUP_KEY = `${STORAGE_KEYS.EDITOR_ROOMS}.backup`;
+let loadWarning = "";
+
+function backupRawRooms(raw) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.EDITOR_ROOMS);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        const rooms = parsed.map((lvl, i) => normalizeLevel(lvl, i));
-        if (rooms.every((r) => validateLevel(r).valid)) {
-          return rooms;
-        }
-      }
-    }
+    localStorage.setItem(BACKUP_KEY, raw);
   } catch {
-    // Ignore corrupt localStorage and fall back to defaults
+    // Ignore storage errors
   }
-  return cloneLevels(DEFAULT_LEVELS);
+}
+
+/**
+ * Load the saved pack. Invalid rooms are skipped individually (never the whole
+ * pack), and whenever anything is dropped the raw saved data is copied to a
+ * backup key first so a later auto-save can't destroy it.
+ */
+function loadSavedRooms() {
+  let raw = null;
+  try {
+    raw = localStorage.getItem(STORAGE_KEYS.EDITOR_ROOMS);
+  } catch {
+    return cloneLevels(DEFAULT_LEVELS);
+  }
+  if (!raw) return cloneLevels(DEFAULT_LEVELS);
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    backupRawRooms(raw);
+    loadWarning = `Saved rooms were unreadable; a backup was kept in localStorage "${BACKUP_KEY}".`;
+    return cloneLevels(DEFAULT_LEVELS);
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return cloneLevels(DEFAULT_LEVELS);
+
+  const normalized = parsed.map((lvl, i) => normalizeLevel(lvl, i));
+  const valid = normalized.filter((r) => validateLevel(r).valid);
+  if (valid.length !== normalized.length) {
+    backupRawRooms(raw);
+    loadWarning = `Skipped ${normalized.length - valid.length} invalid saved room(s); the original data was backed up in localStorage "${BACKUP_KEY}".`;
+  }
+  return valid.length > 0 ? valid : cloneLevels(DEFAULT_LEVELS);
 }
 
 function saveRooms(rooms) {
@@ -116,17 +144,20 @@ const importJsonBtn = document.getElementById("import-json-btn");
 const jsonTextarea = document.getElementById("json-textarea");
 const jsonStatusEl = document.getElementById("json-status");
 
-// Populate dimension selects (3..8)
-for (let n = 3; n <= 8; n++) {
-  const optW = document.createElement("option");
-  optW.value = String(n);
-  optW.textContent = `${n} cols`;
-  widthSelect.appendChild(optW);
+const editUndoBtn = document.getElementById("edit-undo-btn");
+const editRedoBtn = document.getElementById("edit-redo-btn");
 
-  const optH = document.createElement("option");
-  optH.value = String(n);
-  optH.textContent = `${n} rows`;
-  heightSelect.appendChild(optH);
+function addDimensionOption(select, n, unit) {
+  const opt = document.createElement("option");
+  opt.value = String(n);
+  opt.textContent = `${n} ${unit}`;
+  select.appendChild(opt);
+}
+
+// Populate dimension selects (3..12, matching createEmptyLevel's limits)
+for (let n = 3; n <= 12; n++) {
+  addDimensionOption(widthSelect, n, "cols");
+  addDimensionOption(heightSelect, n, "rows");
 }
 
 // Editor State
@@ -143,7 +174,9 @@ let brushSocketGlyph = GLYPHS.HLINE;
 let isPlaytest = false;
 let playState = null;
 let playUndoStack = [];
-let playQueuedDir = null;
+// Small FIFO so fast swipes/keys are played in order, never dropped
+const MAX_QUEUED_DIRECTIONS = 3;
+let playQueuedDirs = [];
 let playMoveCount = 0;
 
 let lastSolution = null;
@@ -269,8 +302,59 @@ function syncFormFromRoom() {
   const room = currentRoom();
   roomIdInput.value = room.id;
   roomNameInput.value = room.name || "";
+  // Imported rooms may use sizes outside the preset range: add them so the select never shows blank
+  if (![...widthSelect.options].some((o) => o.value === String(room.width))) {
+    addDimensionOption(widthSelect, room.width, "cols");
+  }
+  if (![...heightSelect.options].some((o) => o.value === String(room.height))) {
+    addDimensionOption(heightSelect, room.height, "rows");
+  }
   widthSelect.value = String(room.width);
   heightSelect.value = String(room.height);
+}
+
+// Edit history (undo / redo for every room-pack change)
+const MAX_HISTORY = 100;
+let undoHistory = [];
+let redoHistory = [];
+
+function snapshotPack() {
+  return { rooms: JSON.stringify(rooms), selectedIndex };
+}
+
+function updateHistoryButtons() {
+  editUndoBtn.disabled = undoHistory.length === 0;
+  editRedoBtn.disabled = redoHistory.length === 0;
+}
+
+/** Call before mutating `rooms` / `selectedIndex` so the change can be undone. */
+function recordHistory() {
+  undoHistory.push(snapshotPack());
+  if (undoHistory.length > MAX_HISTORY) undoHistory.shift();
+  redoHistory = [];
+  updateHistoryButtons();
+}
+
+function restoreSnapshot(snap) {
+  if (isPlaytest) exitPlaytest();
+  rooms = JSON.parse(snap.rooms);
+  selectedIndex = Math.min(snap.selectedIndex, rooms.length - 1);
+  syncFormFromRoom();
+  commitRoomEdit();
+}
+
+function undoEdit() {
+  if (undoHistory.length === 0) return;
+  redoHistory.push(snapshotPack());
+  restoreSnapshot(undoHistory.pop());
+  updateHistoryButtons();
+}
+
+function redoEdit() {
+  if (redoHistory.length === 0) return;
+  undoHistory.push(snapshotPack());
+  restoreSnapshot(redoHistory.pop());
+  updateHistoryButtons();
 }
 
 function renderBoard() {
@@ -300,27 +384,8 @@ function clearSolverOutput() {
 }
 
 function resizeCurrentRoom(newW, newH) {
-  const room = currentRoom();
-  const nextTiles = Array.from({ length: newH }, (_, y) =>
-    Array.from({ length: newW }, (_, x) => {
-      if (y < room.height && x < room.width) {
-        return room.tiles[y][x];
-      }
-      return x === 0 || y === 0 || x === newW - 1 || y === newH - 1
-        ? TILES.WALL
-        : TILES.FLOOR;
-    })
-  );
-
-  room.width = newW;
-  room.height = newH;
-  room.tiles = nextTiles;
-  room.blocks = room.blocks.filter(
-    (b) => b.x < newW && b.y < newH && nextTiles[b.y][b.x] === TILES.FLOOR
-  );
-  room.sockets = room.sockets.filter(
-    (s) => s.x < newW && s.y < newH && nextTiles[s.y][s.x] === TILES.FLOOR
-  );
+  recordHistory();
+  rooms[selectedIndex] = resizeLevel(currentRoom(), newW, newH);
   commitRoomEdit();
 }
 
@@ -369,7 +434,7 @@ function enterPlaytest() {
   isPlaytest = true;
   playState = createInitialState(currentRoom());
   playUndoStack = [];
-  playQueuedDir = null;
+  playQueuedDirs = [];
   playMoveCount = 0;
 
   renderer.setHoverTile(null);
@@ -378,6 +443,8 @@ function enterPlaytest() {
   togglePlaytestBtn.textContent = "Back to Edit";
   playUndoBtn.hidden = false;
   playResetBtn.hidden = false;
+  editUndoBtn.hidden = true;
+  editRedoBtn.hidden = true;
   playtestBannerEl.hidden = true;
   renderBoard();
 }
@@ -387,7 +454,7 @@ function exitPlaytest() {
   isPlaytest = false;
   playState = null;
   playUndoStack = [];
-  playQueuedDir = null;
+  playQueuedDirs = [];
   playMoveCount = 0;
 
   modeBadgeEl.textContent = "Edit Mode";
@@ -395,6 +462,8 @@ function exitPlaytest() {
   togglePlaytestBtn.textContent = "Playtest";
   playUndoBtn.hidden = true;
   playResetBtn.hidden = true;
+  editUndoBtn.hidden = false;
+  editRedoBtn.hidden = false;
   playtestBannerEl.hidden = true;
   renderBoard();
 }
@@ -402,7 +471,7 @@ function exitPlaytest() {
 function executePlayDirection(dir) {
   if (!isPlaytest || !playState) return;
   if (renderer.isAnimating()) {
-    playQueuedDir = dir;
+    if (playQueuedDirs.length < MAX_QUEUED_DIRECTIONS) playQueuedDirs.push(dir);
     return;
   }
 
@@ -412,7 +481,11 @@ function executePlayDirection(dir) {
     allowChainMerge: false,
   });
 
-  if (!result.moved) return;
+  if (!result.moved) {
+    // A queued no-op move must not stall the moves queued behind it
+    if (playQueuedDirs.length > 0) executePlayDirection(playQueuedDirs.shift());
+    return;
+  }
 
   playUndoStack.push(cloneState(prev));
   playState = result.state;
@@ -424,14 +497,12 @@ function executePlayDirection(dir) {
     if (result.won) {
       playtestBannerEl.textContent = `CLEARED IN ${playMoveCount} ${playMoveCount === 1 ? "MOVE" : "MOVES"}`;
       playtestBannerEl.hidden = false;
-      playQueuedDir = null;
+      playQueuedDirs = [];
       return;
     }
     playtestBannerEl.hidden = true;
-    if (playQueuedDir) {
-      const next = playQueuedDir;
-      playQueuedDir = null;
-      executePlayDirection(next);
+    if (playQueuedDirs.length > 0) {
+      executePlayDirection(playQueuedDirs.shift());
     }
   });
 }
@@ -439,7 +510,7 @@ function executePlayDirection(dir) {
 function handlePlayUndo() {
   if (!isPlaytest || playUndoStack.length === 0) return;
   clearAutoPlay();
-  playQueuedDir = null;
+  playQueuedDirs = [];
   playState = playUndoStack.pop();
   playMoveCount = Math.max(0, playMoveCount - 1);
   playtestBannerEl.hidden = true;
@@ -455,6 +526,7 @@ function handlePlayReset() {
 let isDraggingPaint = false;
 let dragErase = false;
 let lastPaintedKey = null;
+let strokeSnapshot = null;
 
 canvasEl.addEventListener("contextmenu", (e) => {
   if (!isPlaytest) e.preventDefault();
@@ -466,6 +538,7 @@ canvasEl.addEventListener("pointerdown", (e) => {
   const tile = renderer.clientToTile(e.clientX, e.clientY);
   if (!tile) return;
   isDraggingPaint = true;
+  strokeSnapshot = snapshotPack();
   dragErase = e.button === 2;
   lastPaintedKey = `${tile.x},${tile.y}`;
   canvasEl.setPointerCapture?.(e.pointerId);
@@ -484,9 +557,34 @@ canvasEl.addEventListener("pointermove", (e) => {
 });
 
 window.addEventListener("pointerup", () => {
+  if (isDraggingPaint && strokeSnapshot && strokeSnapshot.rooms !== JSON.stringify(rooms)) {
+    undoHistory.push(strokeSnapshot);
+    if (undoHistory.length > MAX_HISTORY) undoHistory.shift();
+    redoHistory = [];
+    updateHistoryButtons();
+  }
+  strokeSnapshot = null;
   isDraggingPaint = false;
   lastPaintedKey = null;
 });
+
+// Edit-mode undo / redo shortcuts (playtest has its own undo via the input controller)
+window.addEventListener("keydown", (e) => {
+  if (isPlaytest || !(e.metaKey || e.ctrlKey)) return;
+  const tag = e.target?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  const key = e.key.toLowerCase();
+  if (key === "z" && !e.shiftKey) {
+    e.preventDefault();
+    undoEdit();
+  } else if ((key === "z" && e.shiftKey) || key === "y") {
+    e.preventDefault();
+    redoEdit();
+  }
+});
+
+editUndoBtn.addEventListener("click", undoEdit);
+editRedoBtn.addEventListener("click", redoEdit);
 
 canvasEl.addEventListener("pointerleave", () => {
   if (!isPlaytest) renderer.setHoverTile(null);
@@ -519,7 +617,8 @@ toggleCoordsBtn.addEventListener("click", () => {
 // Room list management
 newRoomBtn.addEventListener("click", () => {
   if (isPlaytest) exitPlaytest();
-  const nextNum = String(rooms.length + 1).padStart(2, "0");
+  recordHistory();
+  const nextNum = nextFreeRoomId(rooms);
   rooms.push(createEmptyLevel(5, 5, nextNum, `Room ${nextNum}`));
   selectedIndex = rooms.length - 1;
   syncFormFromRoom();
@@ -528,8 +627,9 @@ newRoomBtn.addEventListener("click", () => {
 
 dupRoomBtn.addEventListener("click", () => {
   if (isPlaytest) exitPlaytest();
+  recordHistory();
   const copy = normalizeLevel(currentRoom(), rooms.length);
-  copy.id = String(rooms.length + 1).padStart(2, "0");
+  copy.id = nextFreeRoomId(rooms);
   copy.name = `${copy.name || "Room"} Copy`;
   rooms.splice(selectedIndex + 1, 0, copy);
   selectedIndex += 1;
@@ -539,6 +639,7 @@ dupRoomBtn.addEventListener("click", () => {
 
 moveUpBtn.addEventListener("click", () => {
   if (selectedIndex <= 0) return;
+  recordHistory();
   const [item] = rooms.splice(selectedIndex, 1);
   rooms.splice(selectedIndex - 1, 0, item);
   selectedIndex -= 1;
@@ -548,6 +649,7 @@ moveUpBtn.addEventListener("click", () => {
 
 moveDownBtn.addEventListener("click", () => {
   if (selectedIndex >= rooms.length - 1) return;
+  recordHistory();
   const [item] = rooms.splice(selectedIndex, 1);
   rooms.splice(selectedIndex + 1, 0, item);
   selectedIndex += 1;
@@ -557,7 +659,10 @@ moveDownBtn.addEventListener("click", () => {
 
 delRoomBtn.addEventListener("click", () => {
   if (rooms.length <= 1) return;
+  const room = currentRoom();
+  if (!window.confirm(`Delete room ${room.id}${room.name ? ` "${room.name}"` : ""}? (Undo with Ctrl/Cmd+Z)`)) return;
   if (isPlaytest) exitPlaytest();
+  recordHistory();
   rooms.splice(selectedIndex, 1);
   selectedIndex = Math.min(selectedIndex, rooms.length - 1);
   syncFormFromRoom();
@@ -565,7 +670,9 @@ delRoomBtn.addEventListener("click", () => {
 });
 
 resetDefaultsBtn.addEventListener("click", () => {
+  if (!window.confirm(`Replace all ${rooms.length} rooms with the default sandbox rooms? (Undo with Ctrl/Cmd+Z)`)) return;
   if (isPlaytest) exitPlaytest();
+  recordHistory();
   rooms = cloneLevels(DEFAULT_LEVELS);
   selectedIndex = 0;
   syncFormFromRoom();
@@ -574,13 +681,27 @@ resetDefaultsBtn.addEventListener("click", () => {
 });
 
 // Room property controls
+let textEditRecorded = false;
+for (const input of [roomIdInput, roomNameInput]) {
+  input.addEventListener("focus", () => {
+    textEditRecorded = false;
+  });
+}
+function recordTextEditOnce() {
+  if (textEditRecorded) return;
+  textEditRecorded = true;
+  recordHistory();
+}
+
 roomIdInput.addEventListener("input", () => {
+  recordTextEditOnce();
   currentRoom().id = roomIdInput.value.trim() || String(selectedIndex + 1).padStart(2, "0");
   saveRooms(rooms);
   renderRoomList();
 });
 
 roomNameInput.addEventListener("input", () => {
+  recordTextEditOnce();
   currentRoom().name = roomNameInput.value;
   saveRooms(rooms);
   renderRoomList();
@@ -598,6 +719,7 @@ heightSelect.addEventListener("change", () => {
 
 borderWallsBtn.addEventListener("click", () => {
   if (isPlaytest) exitPlaytest();
+  recordHistory();
   const room = currentRoom();
   for (let y = 0; y < room.height; y++) {
     for (let x = 0; x < room.width; x++) {
@@ -613,6 +735,7 @@ borderWallsBtn.addEventListener("click", () => {
 
 clearInteriorBtn.addEventListener("click", () => {
   if (isPlaytest) exitPlaytest();
+  recordHistory();
   const room = currentRoom();
   for (let y = 1; y < room.height - 1; y++) {
     for (let x = 1; x < room.width - 1; x++) {
@@ -746,7 +869,9 @@ importJsonBtn.addEventListener("click", () => {
         return;
       }
     }
+    if (!window.confirm(`Replace all ${rooms.length} current rooms with the ${normalized.length} imported rooms? (Undo with Ctrl/Cmd+Z)`)) return;
     if (isPlaytest) exitPlaytest();
+    recordHistory();
     rooms = normalized;
     selectedIndex = 0;
     syncFormFromRoom();
@@ -763,6 +888,7 @@ importJsonBtn.addEventListener("click", () => {
   }
 
   if (isPlaytest) exitPlaytest();
+  recordHistory();
   rooms[selectedIndex] = normalized;
   syncFormFromRoom();
   commitRoomEdit();
@@ -787,3 +913,5 @@ updateToolButtons();
 syncFormFromRoom();
 renderRoomList();
 renderBoard();
+updateHistoryButtons();
+if (loadWarning) jsonStatusEl.textContent = loadWarning;

@@ -14,7 +14,8 @@ import { GLYPHS } from "./constants.js";
  * - symmetric (optional, default false): when true, also matches reversed (target, moving)
  * - resultBox (optional, default "inherit"): "inherit" (uses moving block's box) | "rounded" | "sharp"
  *
- * When multiple recipes match a collision, the rule with the highest specificity score wins.
+ * When multiple recipes match a collision, the rule with the highest specificity score wins;
+ * on a tie, the rule listed first wins.
  */
 export const DEFAULT_RECIPES = Object.freeze([
   Object.freeze({

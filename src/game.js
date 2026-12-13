@@ -83,6 +83,8 @@ const editorLinkEl = document.getElementById("editor-link");
 const overlayEditorLinkEl = document.getElementById("overlay-editor-link");
 const packIndicatorEl = document.getElementById("pack-indicator");
 
+replayBtn.textContent = `Replay ${levels[0].id}`;
+
 const editorHref = `./editor.html?theme=${encodeURIComponent(activeThemeId)}`;
 editorLinkEl.href = editorHref;
 overlayEditorLinkEl.href = editorHref;
@@ -101,7 +103,9 @@ const renderer = new BoardRenderer(canvasEl, {
 let roomIndex = resolveInitialRoomIndex(levels, params.get("room"));
 let currentState = null;
 let undoStack = [];
-let queuedDirection = null;
+// Small FIFO so fast swipes/keys are played in order, never dropped
+const MAX_QUEUED_DIRECTIONS = 3;
+let queuedDirections = [];
 let isClearing = false;
 let clearTimeoutId = null;
 
@@ -124,7 +128,7 @@ function updateHud() {
 
 function loadRoom(index) {
   cancelClearBeat();
-  queuedDirection = null;
+  queuedDirections = [];
   clearOverlayEl.hidden = true;
   roomIndex = Math.max(0, Math.min(levels.length - 1, index));
   currentState = createInitialState(levels[roomIndex]);
@@ -135,7 +139,7 @@ function loadRoom(index) {
 
 function handleWin() {
   isClearing = true;
-  queuedDirection = null;
+  queuedDirections = [];
   clearTimeoutId = setTimeout(() => {
     clearTimeoutId = null;
     isClearing = false;
@@ -154,7 +158,7 @@ function executeDirection(dir) {
   if (isClearing || !clearOverlayEl.hidden) return;
 
   if (renderer.isAnimating()) {
-    queuedDirection = dir;
+    if (queuedDirections.length < MAX_QUEUED_DIRECTIONS) queuedDirections.push(dir);
     return;
   }
 
@@ -165,6 +169,8 @@ function executeDirection(dir) {
   });
 
   if (!result.moved) {
+    // A queued no-op move must not stall the moves queued behind it
+    if (queuedDirections.length > 0) executeDirection(queuedDirections.shift());
     return;
   }
 
@@ -178,10 +184,8 @@ function executeDirection(dir) {
       return;
     }
 
-    if (queuedDirection) {
-      const nextDir = queuedDirection;
-      queuedDirection = null;
-      executeDirection(nextDir);
+    if (queuedDirections.length > 0) {
+      executeDirection(queuedDirections.shift());
     }
   });
 }
@@ -190,7 +194,7 @@ function handleUndo() {
   if (undoStack.length === 0) return;
   cancelClearBeat();
   clearOverlayEl.hidden = true;
-  queuedDirection = null;
+  queuedDirections = [];
   currentState = undoStack.pop();
   renderer.setState(currentState);
   updateHud();
@@ -217,7 +221,9 @@ createInputController({
   onDirection: executeDirection,
   onUndo: handleUndo,
   onReset: handleReset,
-  isEnabled: () => clearOverlayEl.hidden,
+  // Always enabled: moves are ignored while the clear overlay shows (see executeDirection),
+  // but Undo / Reset keep working there.
+  isEnabled: () => true,
 });
 
 const resizeObserver = new ResizeObserver(() => {
