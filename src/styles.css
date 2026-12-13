@@ -801,3 +801,126 @@ body {
   line-height: 1;
   padding: 5px 4px;
 }
+
+/* Phone brush dock (hidden on desktop, where the right panel holds the brushes) */
+.brush-dock {
+  display: none;
+}
+
+.dock-btn {
+  appearance: none;
+  flex: 1 0 auto;
+  min-height: 40px;
+  min-width: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: var(--panel-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.dock-btn.is-active {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  border-color: var(--accent-bg);
+}
+
+@media (max-width: 960px) {
+  .editor-topbar {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .editor-brand h1 {
+    font-size: 13px;
+  }
+
+  .editor-topbar-controls {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    width: 100%;
+    scrollbar-width: none;
+  }
+
+  .editor-topbar-controls .btn {
+    padding: 6px 10px;
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+
+  .theme-pills {
+    flex: 0 0 auto;
+  }
+
+  .editor-center {
+    padding: 10px;
+  }
+
+  .editor-stage-bar .btn {
+    min-height: 36px;
+  }
+
+  .brush-dock {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    padding: 8px;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+  }
+
+  .dock-tools,
+  .dock-brush {
+    display: flex;
+    gap: 6px;
+  }
+
+  .dock-brush {
+    flex-direction: column;
+  }
+
+  .dock-tools {
+    overflow-x: auto;
+  }
+
+  .dock-box {
+    display: flex;
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+
+  .dock-glyphs {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    flex: 1;
+    scrollbar-width: none;
+  }
+
+  .dock-glyphs .btn {
+    flex: 0 0 44px;
+    min-height: 40px;
+    font-size: 18px;
+  }
+
+  .dock-glyphs.is-muted {
+    opacity: 0.45;
+  }
+}
+
+.glyph-icon {
+  display: block;
+  pointer-events: none;
+}
+
+.tool-grid-4 .btn,
+.dock-glyphs .btn {
+  padding: 4px;
+}

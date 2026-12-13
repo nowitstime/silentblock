@@ -77,6 +77,21 @@ function drawGlyphSolid(ctx, glyph, cx, cy, blockSize, color) {
   ctx.restore();
 }
 
+/**
+ * Draw a single glyph as a small icon (used by editor palette buttons).
+ */
+export function drawGlyphIcon(canvas, glyph, color, cssSize = 26) {
+  const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+  canvas.width = Math.round(cssSize * dpr);
+  canvas.height = Math.round(cssSize * dpr);
+  canvas.style.width = `${cssSize}px`;
+  canvas.style.height = `${cssSize}px`;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssSize, cssSize);
+  drawGlyphSolid(ctx, glyph, cssSize / 2, cssSize / 2, cssSize * 1.15, color);
+}
+
 function drawSocketGlyphDotted(ctx, glyph, cx, cy, tileSize, strokeColor) {
   ctx.save();
   ctx.strokeStyle = strokeColor;

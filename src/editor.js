@@ -35,7 +35,7 @@ import {
   toStepOptions,
   validateRules,
 } from "./rules.js";
-import { BoardRenderer } from "./renderer.js";
+import { BoardRenderer, drawGlyphIcon } from "./renderer.js";
 import { randomWinRate, solveLevel } from "./solver.js";
 
 function applyDocumentTheme(themeId) {
@@ -271,6 +271,7 @@ function renderThemePills() {
       renderer.setTheme(activeThemeId);
       updatePlayPackLink();
       renderThemePills();
+      updateToolButtons();
     });
     themePillsEl.appendChild(btn);
   }
@@ -283,7 +284,14 @@ function buildGlyphButtons(container, getSelected, onSelect) {
     btn.type = "button";
     btn.className = `btn btn-sm${getSelected() === meta.id ? " is-active" : ""}`;
     btn.title = meta.label;
-    btn.textContent = meta.symbol;
+    btn.setAttribute("aria-label", meta.label);
+    const icon = document.createElement("canvas");
+    icon.className = "glyph-icon";
+    const selected = getSelected() === meta.id;
+    const styles = getComputedStyle(document.documentElement);
+    const color = (selected ? styles.getPropertyValue("--accent-text") : styles.getPropertyValue("--text")).trim() || "#111";
+    drawGlyphIcon(icon, meta.id, color, 22);
+    btn.appendChild(icon);
     btn.addEventListener("click", () => {
       onSelect(meta.id);
       updateToolButtons();
@@ -316,6 +324,46 @@ function updateToolButtons() {
     (glyph) => {
       brushSocketGlyph = glyph;
       activeTool = "socket";
+    },
+  );
+  renderBrushDock();
+}
+
+// Phone brush dock: box choices + a scrollable glyph strip for the active layer.
+const dockBoxEl = document.getElementById("dock-box");
+const dockGlyphsEl = document.getElementById("dock-glyphs");
+
+function renderBrushDock() {
+  const socketMode = activeTool === "socket" || activeTool === "erase-socket";
+  const blockMode = !socketMode;
+  dockBoxEl.innerHTML = "";
+  const boxes = socketMode
+    ? [["any", "Any"], ["rounded", "Round"], ["sharp", "Sharp"]]
+    : [["rounded", "Round"], ["sharp", "Sharp"]];
+  for (const [id, label] of boxes) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "dock-btn";
+    btn.textContent = label;
+    const active = socketMode ? brushSocketBox === id : brushBlockBox === id;
+    btn.classList.toggle("is-active", active);
+    btn.addEventListener("click", () => {
+      if (socketMode) brushSocketBox = id;
+      else brushBlockBox = id;
+      activeTool = socketMode ? "socket" : "block";
+      updateToolButtons();
+    });
+    dockBoxEl.appendChild(btn);
+  }
+  const usesGlyph = ["block", "socket"].includes(activeTool) || blockMode;
+  dockGlyphsEl.classList.toggle("is-muted", !["block", "socket"].includes(activeTool));
+  buildGlyphButtons(
+    dockGlyphsEl,
+    () => (socketMode ? brushSocketGlyph : brushBlockGlyph),
+    (glyph) => {
+      if (socketMode) brushSocketGlyph = glyph;
+      else brushBlockGlyph = glyph;
+      activeTool = socketMode ? "socket" : usesGlyph ? "block" : activeTool;
     },
   );
 }
@@ -426,6 +474,12 @@ function renderBoard() {
 }
 
 function commitRoomEdit() {
+  // During a paint drag, only redraw; the save and room-list refresh happen once on pointerup.
+  if (isDraggingPaint) {
+    clearSolverOutput();
+    renderBoard();
+    return;
+  }
   saveRooms(rooms);
   clearSolverOutput();
   clearCheckAll();
@@ -451,7 +505,7 @@ function applyPaintAt(tile, forceErase = false) {
   const room = currentRoom();
   const { x, y } = tile;
 
-  if (forceErase) {
+  if (forceErase || activeTool === "erase") {
     const prevBlocks = room.blocks.length;
     const prevSockets = room.sockets.length;
     room.blocks = room.blocks.filter((b) => !(b.x === x && b.y === y));
@@ -591,7 +645,7 @@ canvasEl.addEventListener("pointerdown", (e) => {
   if (e.button !== 0 && e.button !== 2) return;
   const tile = renderer.clientToTile(e.clientX, e.clientY);
   if (!tile) return;
-  if (e.altKey) {
+  if (e.altKey || activeTool === "pick") {
     pickBrushFromTile(tile);
     return;
   }
@@ -614,8 +668,10 @@ canvasEl.addEventListener("pointermove", (e) => {
   applyPaintAt(tile, dragErase);
 });
 
-window.addEventListener("pointerup", () => {
-  if (isDraggingPaint && strokeSnapshot && strokeSnapshot.rooms !== JSON.stringify(rooms)) {
+function endPaintStroke() {
+  const changed =
+    isDraggingPaint && strokeSnapshot && strokeSnapshot.rooms !== JSON.stringify(rooms);
+  if (changed) {
     undoHistory.push(strokeSnapshot);
     if (undoHistory.length > MAX_HISTORY) undoHistory.shift();
     redoHistory = [];
@@ -624,7 +680,11 @@ window.addEventListener("pointerup", () => {
   strokeSnapshot = null;
   isDraggingPaint = false;
   lastPaintedKey = null;
-});
+  if (changed) commitRoomEdit();
+}
+
+window.addEventListener("pointerup", endPaintStroke);
+window.addEventListener("pointercancel", endPaintStroke);
 
 // Edit-mode undo / redo shortcuts (playtest has its own undo via the input controller)
 window.addEventListener("keydown", (e) => {

@@ -68,6 +68,22 @@
           <div id="playtest-banner" class="playtest-banner" hidden>CLEARED</div>
         </div>
 
+        <!-- Phone brush dock: the brush sits right under the board on small screens -->
+        <section id="brush-dock" class="brush-dock" aria-label="Brush">
+          <div class="dock-tools">
+            <button class="dock-btn" type="button" data-tool="block">Block</button>
+            <button class="dock-btn" type="button" data-tool="socket">Socket</button>
+            <button class="dock-btn" type="button" data-tool="wall">Wall</button>
+            <button class="dock-btn" type="button" data-tool="floor">Floor</button>
+            <button class="dock-btn" type="button" data-tool="erase">Erase</button>
+            <button class="dock-btn" type="button" data-tool="pick">Pick</button>
+          </div>
+          <div class="dock-brush">
+            <div id="dock-box" class="dock-box"></div>
+            <div id="dock-glyphs" class="dock-glyphs"></div>
+          </div>
+        </section>
+
         <section class="solver-box" aria-label="Solvability checker">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <span class="panel-label">BFS Solvability Checker</span>
@@ -124,6 +140,8 @@
           <div class="tool-grid">
             <button id="tool-floor" class="btn btn-sm" type="button" data-tool="floor">Floor</button>
             <button id="tool-wall" class="btn btn-sm" type="button" data-tool="wall">Wall</button>
+            <button class="btn btn-sm" type="button" data-tool="erase" title="Erase block and socket (or right-click)">Erase</button>
+            <button class="btn btn-sm" type="button" data-tool="pick" title="Copy a tile into the brush (or Alt+click)">Pick</button>
           </div>
         </div>
 
