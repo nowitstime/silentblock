@@ -35,7 +35,7 @@ import {
   toStepOptions,
   validateRules,
 } from "./rules.js";
-import { BoardRenderer, drawGlyphIcon } from "./renderer.js";
+import { BoardRenderer, drawGlyphIcon, setMotionScale } from "./renderer.js";
 import { randomWinRate, solveLevel } from "./solver.js";
 
 function applyDocumentTheme(themeId) {
@@ -120,6 +120,9 @@ function saveRules(nextRules) {
     // Ignore quota errors
   }
 }
+
+// ?slowmo=4 plays playtest animations at quarter speed, for inspecting motion.
+setMotionScale(Number.parseFloat(new URLSearchParams(window.location.search).get("slowmo")));
 
 function loadInitialTheme() {
   const params = new URLSearchParams(window.location.search);
