@@ -21,9 +21,22 @@ import {
   resizeLevel,
   validateLevel,
 } from "./levels.js";
-import { DEFAULT_RECIPES } from "./recipes.js";
-import { BoardRenderer } from "./renderer.js";
-import { solveLevel } from "./solver.js";
+import {
+  AXIS_OPTIONS,
+  DIRECTION_OPTIONS,
+  MAX_SHARP_STEPS,
+  RESULT_BOX_OPTIONS,
+  RULE_PRESETS,
+  RULE_BOX_OPTIONS,
+  createDefaultRules,
+  normalizeRecipe,
+  normalizeRules,
+  splitPack,
+  toStepOptions,
+  validateRules,
+} from "./rules.js";
+import { BoardRenderer, drawGlyphIcon } from "./renderer.js";
+import { randomWinRate, solveLevel } from "./solver.js";
 
 function applyDocumentTheme(themeId) {
   const theme = getTheme(themeId);
@@ -90,6 +103,24 @@ function saveRooms(rooms) {
   }
 }
 
+function loadSavedRules() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.EDITOR_RULES);
+    if (raw) return normalizeRules(JSON.parse(raw));
+  } catch {
+    // Ignore corrupt localStorage and fall back to defaults
+  }
+  return createDefaultRules();
+}
+
+function saveRules(nextRules) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.EDITOR_RULES, JSON.stringify(nextRules));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
 function loadInitialTheme() {
   const params = new URLSearchParams(window.location.search);
   const queryTheme = params.get("theme");
@@ -143,6 +174,25 @@ const copyJsonBtn = document.getElementById("copy-json-btn");
 const importJsonBtn = document.getElementById("import-json-btn");
 const jsonTextarea = document.getElementById("json-textarea");
 const jsonStatusEl = document.getElementById("json-status");
+const checkAllBtn = document.getElementById("check-all-btn");
+const checkAllResultEl = document.getElementById("check-all-result");
+
+const ruleChainMergeEl = document.getElementById("rule-chain-merge");
+const ruleSharpStepsEl = document.getElementById("rule-sharp-steps");
+const ruleInheritBoxEl = document.getElementById("rule-inherit-box");
+const recipeListEl = document.getElementById("recipe-list");
+const addRecipeBtn = document.getElementById("add-recipe-btn");
+const presetSelectEl = document.getElementById("rule-preset-select");
+const loadPresetBtn = document.getElementById("load-preset-btn");
+const toggleThinWallsBtn = document.getElementById("toggle-thin-walls-btn");
+const rulesStatusEl = document.getElementById("rules-status");
+
+for (let n = 1; n <= MAX_SHARP_STEPS; n++) {
+  const opt = document.createElement("option");
+  opt.value = String(n);
+  opt.textContent = n === 1 ? "1 tile" : `${n} tiles`;
+  ruleSharpStepsEl.appendChild(opt);
+}
 
 const editUndoBtn = document.getElementById("edit-undo-btn");
 const editRedoBtn = document.getElementById("edit-redo-btn");
@@ -163,6 +213,7 @@ for (let n = 3; n <= 12; n++) {
 // Editor State
 let activeThemeId = applyDocumentTheme(loadInitialTheme());
 let rooms = loadSavedRooms();
+let rules = loadSavedRules();
 let selectedIndex = 0;
 
 let activeTool = "block"; // "floor" | "wall" | "block" | "erase-block" | "socket" | "erase-socket"
@@ -187,6 +238,7 @@ const renderer = new BoardRenderer(canvasEl, {
   padding: 18,
   maxTileSize: 88,
   showCoords: false,
+  ghostOuterWalls: true,
 });
 
 function currentRoom() {
@@ -219,6 +271,7 @@ function renderThemePills() {
       renderer.setTheme(activeThemeId);
       updatePlayPackLink();
       renderThemePills();
+      updateToolButtons();
     });
     themePillsEl.appendChild(btn);
   }
@@ -231,7 +284,14 @@ function buildGlyphButtons(container, getSelected, onSelect) {
     btn.type = "button";
     btn.className = `btn btn-sm${getSelected() === meta.id ? " is-active" : ""}`;
     btn.title = meta.label;
-    btn.textContent = meta.symbol;
+    btn.setAttribute("aria-label", meta.label);
+    const icon = document.createElement("canvas");
+    icon.className = "glyph-icon";
+    const selected = getSelected() === meta.id;
+    const styles = getComputedStyle(document.documentElement);
+    const color = (selected ? styles.getPropertyValue("--accent-text") : styles.getPropertyValue("--text")).trim() || "#111";
+    drawGlyphIcon(icon, meta.id, color, 22);
+    btn.appendChild(icon);
     btn.addEventListener("click", () => {
       onSelect(meta.id);
       updateToolButtons();
@@ -256,7 +316,7 @@ function updateToolButtons() {
     (glyph) => {
       brushBlockGlyph = glyph;
       activeTool = "block";
-    }
+    },
   );
   buildGlyphButtons(
     socketGlyphGridEl,
@@ -264,7 +324,47 @@ function updateToolButtons() {
     (glyph) => {
       brushSocketGlyph = glyph;
       activeTool = "socket";
-    }
+    },
+  );
+  renderBrushDock();
+}
+
+// Phone brush dock: box choices + a scrollable glyph strip for the active layer.
+const dockBoxEl = document.getElementById("dock-box");
+const dockGlyphsEl = document.getElementById("dock-glyphs");
+
+function renderBrushDock() {
+  const socketMode = activeTool === "socket" || activeTool === "erase-socket";
+  const blockMode = !socketMode;
+  dockBoxEl.innerHTML = "";
+  const boxes = socketMode
+    ? [["any", "Any"], ["rounded", "Round"], ["sharp", "Sharp"]]
+    : [["rounded", "Round"], ["sharp", "Sharp"]];
+  for (const [id, label] of boxes) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "dock-btn";
+    btn.textContent = label;
+    const active = socketMode ? brushSocketBox === id : brushBlockBox === id;
+    btn.classList.toggle("is-active", active);
+    btn.addEventListener("click", () => {
+      if (socketMode) brushSocketBox = id;
+      else brushBlockBox = id;
+      activeTool = socketMode ? "socket" : "block";
+      updateToolButtons();
+    });
+    dockBoxEl.appendChild(btn);
+  }
+  const usesGlyph = ["block", "socket"].includes(activeTool) || blockMode;
+  dockGlyphsEl.classList.toggle("is-muted", !["block", "socket"].includes(activeTool));
+  buildGlyphButtons(
+    dockGlyphsEl,
+    () => (socketMode ? brushSocketGlyph : brushBlockGlyph),
+    (glyph) => {
+      if (socketMode) brushSocketGlyph = glyph;
+      else brushBlockGlyph = glyph;
+      activeTool = socketMode ? "socket" : usesGlyph ? "block" : activeTool;
+    },
   );
 }
 
@@ -292,10 +392,7 @@ function renderRoomList() {
 }
 
 function escapeHtml(text) {
-  return String(text)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 function syncFormFromRoom() {
@@ -313,13 +410,13 @@ function syncFormFromRoom() {
   heightSelect.value = String(room.height);
 }
 
-// Edit history (undo / redo for every room-pack change)
+// Edit history (undo / redo for every room-pack and rules change)
 const MAX_HISTORY = 100;
 let undoHistory = [];
 let redoHistory = [];
 
 function snapshotPack() {
-  return { rooms: JSON.stringify(rooms), selectedIndex };
+  return { rooms: JSON.stringify(rooms), rules: JSON.stringify(rules), selectedIndex };
 }
 
 function updateHistoryButtons() {
@@ -339,6 +436,12 @@ function restoreSnapshot(snap) {
   if (isPlaytest) exitPlaytest();
   rooms = JSON.parse(snap.rooms);
   selectedIndex = Math.min(snap.selectedIndex, rooms.length - 1);
+  if (snap.rules) {
+    rules = normalizeRules(JSON.parse(snap.rules));
+    saveRules(rules);
+    renderRulesPanel();
+    clearCheckAll();
+  }
   syncFormFromRoom();
   commitRoomEdit();
 }
@@ -358,6 +461,7 @@ function redoEdit() {
 }
 
 function renderBoard() {
+  renderer.ghostOuterWalls = !isPlaytest;
   if (isPlaytest && playState) {
     renderer.setState(playState);
     stageInfoEl.textContent = `Moves: ${playMoveCount}`;
@@ -370,8 +474,15 @@ function renderBoard() {
 }
 
 function commitRoomEdit() {
+  // During a paint drag, only redraw; the save and room-list refresh happen once on pointerup.
+  if (isDraggingPaint) {
+    clearSolverOutput();
+    renderBoard();
+    return;
+  }
   saveRooms(rooms);
   clearSolverOutput();
+  clearCheckAll();
   renderRoomList();
   renderBoard();
 }
@@ -394,7 +505,7 @@ function applyPaintAt(tile, forceErase = false) {
   const room = currentRoom();
   const { x, y } = tile;
 
-  if (forceErase) {
+  if (forceErase || activeTool === "erase") {
     const prevBlocks = room.blocks.length;
     const prevSockets = room.sockets.length;
     room.blocks = room.blocks.filter((b) => !(b.x === x && b.y === y));
@@ -476,10 +587,7 @@ function executePlayDirection(dir) {
   }
 
   const prev = playState;
-  const result = step(prev, dir, {
-    recipes: DEFAULT_RECIPES,
-    allowChainMerge: false,
-  });
+  const result = step(prev, dir, toStepOptions(rules));
 
   if (!result.moved) {
     // A queued no-op move must not stall the moves queued behind it
@@ -537,6 +645,10 @@ canvasEl.addEventListener("pointerdown", (e) => {
   if (e.button !== 0 && e.button !== 2) return;
   const tile = renderer.clientToTile(e.clientX, e.clientY);
   if (!tile) return;
+  if (e.altKey || activeTool === "pick") {
+    pickBrushFromTile(tile);
+    return;
+  }
   isDraggingPaint = true;
   strokeSnapshot = snapshotPack();
   dragErase = e.button === 2;
@@ -556,8 +668,10 @@ canvasEl.addEventListener("pointermove", (e) => {
   applyPaintAt(tile, dragErase);
 });
 
-window.addEventListener("pointerup", () => {
-  if (isDraggingPaint && strokeSnapshot && strokeSnapshot.rooms !== JSON.stringify(rooms)) {
+function endPaintStroke() {
+  const changed =
+    isDraggingPaint && strokeSnapshot && strokeSnapshot.rooms !== JSON.stringify(rooms);
+  if (changed) {
     undoHistory.push(strokeSnapshot);
     if (undoHistory.length > MAX_HISTORY) undoHistory.shift();
     redoHistory = [];
@@ -566,7 +680,11 @@ window.addEventListener("pointerup", () => {
   strokeSnapshot = null;
   isDraggingPaint = false;
   lastPaintedKey = null;
-});
+  if (changed) commitRoomEdit();
+}
+
+window.addEventListener("pointerup", endPaintStroke);
+window.addEventListener("pointercancel", endPaintStroke);
 
 // Edit-mode undo / redo shortcuts (playtest has its own undo via the input controller)
 window.addEventListener("keydown", (e) => {
@@ -607,6 +725,12 @@ togglePlaytestBtn.addEventListener("click", () => {
 
 playUndoBtn.addEventListener("click", handlePlayUndo);
 playResetBtn.addEventListener("click", handlePlayReset);
+
+toggleThinWallsBtn.addEventListener("click", () => {
+  renderer.thinOuterWalls = !renderer.thinOuterWalls;
+  toggleThinWallsBtn.classList.toggle("is-active", renderer.thinOuterWalls);
+  renderer.render();
+});
 
 toggleCoordsBtn.addEventListener("click", () => {
   renderer.showCoords = !renderer.showCoords;
@@ -781,7 +905,7 @@ checkSolvableBtn.addEventListener("click", () => {
     return;
   }
 
-  const res = solveLevel(room);
+  const res = solveLevel(room, toStepOptions(rules));
   lastSolution = res;
 
   if (res.status === "no_sockets") {
@@ -810,9 +934,12 @@ replaySolutionBtn.addEventListener("click", () => {
   enterPlaytest();
   const moves = lastSolution.moves.slice();
   moves.forEach((dir, idx) => {
-    const timerId = setTimeout(() => {
-      executePlayDirection(dir);
-    }, 240 + idx * 320);
+    const timerId = setTimeout(
+      () => {
+        executePlayDirection(dir);
+      },
+      240 + idx * 320,
+    );
     autoPlayTimers.push(timerId);
   });
 });
@@ -824,8 +951,8 @@ exportRoomBtn.addEventListener("click", () => {
 });
 
 exportAllBtn.addEventListener("click", () => {
-  jsonTextarea.value = JSON.stringify(rooms, null, 2);
-  jsonStatusEl.textContent = `Exported all ${rooms.length} rooms.`;
+  jsonTextarea.value = JSON.stringify({ rules, rooms }, null, 2);
+  jsonStatusEl.textContent = `Exported pack (rules + ${rooms.length} rooms).`;
 });
 
 copyJsonBtn.addEventListener("click", async () => {
@@ -856,12 +983,14 @@ importJsonBtn.addEventListener("click", () => {
     return;
   }
 
-  if (Array.isArray(parsed)) {
-    if (parsed.length === 0) {
+  const pack = splitPack(parsed);
+  if (pack) {
+    const packRooms = pack.rooms;
+    if (packRooms.length === 0) {
       jsonStatusEl.textContent = "Imported room list cannot be empty.";
       return;
     }
-    const normalized = parsed.map((item, i) => normalizeLevel(item, i));
+    const normalized = packRooms.map((item, i) => normalizeLevel(item, i));
     for (let i = 0; i < normalized.length; i++) {
       const check = validateLevel(normalized[i]);
       if (!check.valid) {
@@ -869,14 +998,30 @@ importJsonBtn.addEventListener("click", () => {
         return;
       }
     }
-    if (!window.confirm(`Replace all ${rooms.length} current rooms with the ${normalized.length} imported rooms? (Undo with Ctrl/Cmd+Z)`)) return;
+    if (pack.rules) {
+      const ruleCheck = validateRules(pack.rules);
+      if (!ruleCheck.valid) {
+        jsonStatusEl.textContent = `Pack rules invalid: ${ruleCheck.errors[0]}`;
+        return;
+      }
+    }
+    const replaceWhat = pack.rules ? "your rules and" : "";
+    if (
+      !window.confirm(
+        `Replace ${replaceWhat} all ${rooms.length} current rooms with the ${normalized.length} imported rooms? (Undo with Ctrl/Cmd+Z)`,
+      )
+    )
+      return;
     if (isPlaytest) exitPlaytest();
     recordHistory();
     rooms = normalized;
     selectedIndex = 0;
+    if (pack.rules) setRules(pack.rules);
     syncFormFromRoom();
     commitRoomEdit();
-    jsonStatusEl.textContent = `Imported pack (${rooms.length} rooms).`;
+    jsonStatusEl.textContent = pack.rules
+      ? `Imported pack (rules + ${rooms.length} rooms).`
+      : `Imported ${rooms.length} rooms (rules unchanged).`;
     return;
   }
 
@@ -906,7 +1051,343 @@ window.addEventListener("resize", () => {
   renderer.render();
 });
 
+// Right panel tabs
+document.querySelectorAll("[data-tab]").forEach((tabBtn) => {
+  tabBtn.addEventListener("click", () => {
+    const tab = tabBtn.dataset.tab;
+    document.querySelectorAll("[data-tab]").forEach((b) => {
+      b.classList.toggle("is-active", b === tabBtn);
+    });
+    document.querySelectorAll("[data-panel]").forEach((panel) => {
+      panel.hidden = panel.dataset.panel !== tab;
+    });
+  });
+});
+
+// Rules lab
+const GLYPH_BY_ID = new Map(GLYPH_META.map((g) => [g.id, g]));
+const glyphText = (id) => {
+  const meta = GLYPH_BY_ID.get(id);
+  return meta ? meta.symbol : String(id);
+};
+
+function makeSelect(options, value, labelFor, onChange) {
+  const select = document.createElement("select");
+  for (const opt of options) {
+    const el = document.createElement("option");
+    el.value = opt;
+    el.textContent = labelFor(opt);
+    select.appendChild(el);
+  }
+  select.value = value;
+  select.addEventListener("change", () => onChange(select.value));
+  return select;
+}
+
+const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+function describeRecipe(r) {
+  const parts = [];
+  const order = r.symmetric ? "either order" : "only when the first block moves into the second";
+  parts.push(order);
+  if (r.direction !== "any") parts.push(`only on ${r.direction} swipes`);
+  else if (r.axis !== "any") parts.push(`only on ${r.axis} swipes`);
+  if (r.movingBox !== "any") parts.push(`mover must be ${r.movingBox}`);
+  if (r.targetBox !== "any") parts.push(`target must be ${r.targetBox}`);
+  if (r.resultBox !== "inherit") parts.push(`result is always ${r.resultBox}`);
+  const name = (id) => GLYPH_BY_ID.get(id)?.label ?? id;
+  const formula = `${name(r.movingGlyph)} + ${name(r.targetGlyph)} → ${name(r.resultGlyph)}`;
+  return `${formula}: ${parts.join(", ")}.`;
+}
+
+function setRules(nextRules) {
+  rules = normalizeRules(nextRules);
+  saveRules(rules);
+  renderRulesPanel();
+  clearSolverOutput();
+  clearCheckAll();
+  if (isPlaytest) enterPlaytest();
+}
+
+function updateRules(mutate) {
+  recordHistory();
+  const draft = normalizeRules(rules);
+  mutate(draft);
+  setRules(draft);
+}
+
+function renderRulesPanel() {
+  ruleChainMergeEl.checked = rules.physics.allowChainMerge;
+  ruleSharpStepsEl.value = String(rules.physics.sharpSteps);
+  ruleInheritBoxEl.value = rules.physics.inheritBox;
+
+  const glyphIds = GLYPH_META.map((g) => g.id);
+  const check = validateRules(rules);
+  recipeListEl.innerHTML = "";
+
+  rules.recipes.forEach((recipe, idx) => {
+    const set = (key) => (value) =>
+      updateRules((draft) => {
+        draft.recipes[idx][key] = value;
+      });
+
+    const card = document.createElement("div");
+    card.className = "recipe-card";
+    if (check.errors.some((e) => e.startsWith(`Recipe #${idx + 1} `))) {
+      card.classList.add("is-invalid");
+    }
+
+    const formula = document.createElement("div");
+    formula.className = "recipe-formula";
+    const sym = (text) => {
+      const span = document.createElement("span");
+      span.textContent = text;
+      return span;
+    };
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "icon-x";
+    del.title = "Delete recipe";
+    del.textContent = "✕";
+    del.addEventListener("click", () =>
+      updateRules((draft) => {
+        draft.recipes.splice(idx, 1);
+      }),
+    );
+    formula.append(
+      makeSelect(glyphIds, recipe.movingGlyph, glyphText, set("movingGlyph")),
+      sym("+"),
+      makeSelect(glyphIds, recipe.targetGlyph, glyphText, set("targetGlyph")),
+      sym("→"),
+      makeSelect(glyphIds, recipe.resultGlyph, glyphText, set("resultGlyph")),
+      del,
+    );
+
+    const filters = document.createElement("div");
+    filters.className = "recipe-filters";
+    const labeled = (text, control) => {
+      const label = document.createElement("label");
+      label.append(text, control);
+      return label;
+    };
+    filters.append(
+      labeled("Axis", makeSelect(AXIS_OPTIONS, recipe.axis, capitalize, set("axis"))),
+      labeled(
+        "Direction",
+        makeSelect(DIRECTION_OPTIONS, recipe.direction, capitalize, set("direction")),
+      ),
+      labeled(
+        "Result box",
+        makeSelect(RESULT_BOX_OPTIONS, recipe.resultBox, capitalize, set("resultBox")),
+      ),
+      labeled(
+        "Mover box",
+        makeSelect(RULE_BOX_OPTIONS, recipe.movingBox, capitalize, set("movingBox")),
+      ),
+      labeled(
+        "Target box",
+        makeSelect(RULE_BOX_OPTIONS, recipe.targetBox, capitalize, set("targetBox")),
+      ),
+    );
+
+    const symLabel = document.createElement("label");
+    symLabel.className = "check-row";
+    const symBox = document.createElement("input");
+    symBox.type = "checkbox";
+    symBox.checked = recipe.symmetric;
+    symBox.addEventListener("change", () => set("symmetric")(symBox.checked));
+    symLabel.append(symBox, "Either order");
+    const summary = document.createElement("div");
+    summary.className = "recipe-summary";
+    summary.textContent = describeRecipe(recipe);
+
+    const meta = document.createElement("div");
+    meta.className = "recipe-meta";
+    meta.append(symLabel);
+
+    card.append(formula, filters, meta, summary);
+    recipeListEl.appendChild(card);
+  });
+
+  if (rules.recipes.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "tool-hint";
+    empty.textContent = "No recipes: nothing can merge. Add one below.";
+    recipeListEl.appendChild(empty);
+  }
+
+  rulesStatusEl.textContent = check.valid
+    ? `${rules.recipes.length} ${rules.recipes.length === 1 ? "recipe" : "recipes"} · saved with the pack`
+    : check.errors[0];
+}
+
+ruleChainMergeEl.addEventListener("change", () =>
+  updateRules((draft) => {
+    draft.physics.allowChainMerge = ruleChainMergeEl.checked;
+  }),
+);
+ruleSharpStepsEl.addEventListener("change", () =>
+  updateRules((draft) => {
+    draft.physics.sharpSteps = Number(ruleSharpStepsEl.value);
+  }),
+);
+ruleInheritBoxEl.addEventListener("change", () =>
+  updateRules((draft) => {
+    draft.physics.inheritBox = ruleInheritBoxEl.value;
+  }),
+);
+addRecipeBtn.addEventListener("click", () =>
+  updateRules((draft) => {
+    const used = new Set(draft.recipes.map((r) => r.id));
+    let n = draft.recipes.length + 1;
+    while (used.has(`recipe-${n}`)) n += 1;
+    draft.recipes.push(
+      normalizeRecipe(
+        {
+          id: `recipe-${n}`,
+          movingGlyph: brushBlockGlyph,
+          targetGlyph: brushBlockGlyph,
+          resultGlyph: brushBlockGlyph,
+          symmetric: true,
+        },
+        n - 1,
+      ),
+    );
+  }),
+);
+for (const [id, preset] of Object.entries(RULE_PRESETS)) {
+  const opt = document.createElement("option");
+  opt.value = id;
+  opt.textContent = preset.label;
+  presetSelectEl.appendChild(opt);
+}
+loadPresetBtn.addEventListener("click", () => {
+  const preset = RULE_PRESETS[presetSelectEl.value];
+  if (!preset) return;
+  recordHistory();
+  setRules(preset.rules);
+  rulesStatusEl.textContent = `Loaded preset: ${preset.label}.`;
+});
+
+// Check every room against the current rules
+function clearCheckAll() {
+  checkAllResultEl.hidden = true;
+  checkAllResultEl.innerHTML = "";
+}
+
+function summarizeSolve(room) {
+  if (!validateLevel(room).valid) return { text: "invalid", bad: true };
+  const res = solveLevel(room, toStepOptions(rules));
+  switch (res.status) {
+    case "solvable": {
+      const rate = randomWinRate(room, toStepOptions(rules));
+      const pct = Math.round(rate * 100);
+      return {
+        text: `${res.minMoves} ${res.minMoves === 1 ? "move" : "moves"} · ${pct}% random`,
+        bad: res.minMoves <= 1 || rate >= 0.6,
+      };
+    }
+    case "already_solved":
+      return { text: "solved at start", bad: true };
+    case "no_sockets":
+      return { text: "no sockets", bad: true };
+    case "unsolvable":
+      return { text: "unsolvable", bad: true };
+    default:
+      return { text: "search cap hit", bad: true };
+  }
+}
+
+checkAllBtn.addEventListener("click", () => {
+  checkAllResultEl.innerHTML = "";
+  rooms.forEach((room, idx) => {
+    const { text, bad } = summarizeSolve(room);
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = `check-all-item${bad ? " is-bad" : ""}`;
+    item.title = bad
+      ? "Needs a look: broken, trivial, or often solved by random swipes"
+      : "Solvable. % = how often 30 random swipes clear the room";
+    item.innerHTML = `<span>${escapeHtml(room.id)} ${escapeHtml(room.name || "")}</span><span>${escapeHtml(text)}</span>`;
+    item.addEventListener("click", () => {
+      if (isPlaytest) exitPlaytest();
+      selectedIndex = idx;
+      clearSolverOutput();
+      syncFormFromRoom();
+      renderRoomList();
+      renderBoard();
+    });
+    checkAllResultEl.appendChild(item);
+  });
+  checkAllResultEl.hidden = false;
+});
+
+// Eyedropper: Alt+click copies a tile's block or socket into the brush
+function pickBrushFromTile(tile) {
+  const room = currentRoom();
+  const block = room.blocks.find((b) => b.x === tile.x && b.y === tile.y);
+  const socket = room.sockets.find((s) => s.x === tile.x && s.y === tile.y);
+  if (block) {
+    activeTool = "block";
+    brushBlockBox = block.box;
+    brushBlockGlyph = block.glyph;
+  } else if (socket) {
+    activeTool = "socket";
+    brushSocketBox = socket.box;
+    brushSocketGlyph = socket.glyph;
+  } else {
+    activeTool = room.tiles[tile.y][tile.x] === TILES.WALL ? "wall" : "floor";
+  }
+  updateToolButtons();
+}
+
+// Edit-mode tool shortcuts (undo/redo shortcuts are registered above)
+
+const TOOL_KEYS = { b: "block", s: "socket", w: "wall", f: "floor" };
+window.addEventListener("keydown", (e) => {
+  const target = e.target;
+  if (target instanceof HTMLElement && target.closest("input, textarea, select")) return;
+  const key = e.key.toLowerCase();
+  const mod = e.ctrlKey || e.metaKey;
+
+  if (mod || e.altKey) return;
+
+  if (key === "p" || key === "enter") {
+    e.preventDefault();
+    if (isPlaytest) exitPlaytest();
+    else enterPlaytest();
+    return;
+  }
+  if (isPlaytest) return;
+
+  if (TOOL_KEYS[key]) {
+    activeTool = TOOL_KEYS[key];
+    updateToolButtons();
+  } else if (key === "e") {
+    activeTool =
+      activeTool === "socket" || activeTool === "erase-socket" ? "erase-socket" : "erase-block";
+    updateToolButtons();
+  } else if (key === "x") {
+    brushBlockBox = brushBlockBox === BOXES.ROUNDED ? BOXES.SHARP : BOXES.ROUNDED;
+    activeTool = "block";
+    updateToolButtons();
+  } else if (/^[1-9]$/.test(key)) {
+    const meta = GLYPH_META[Number(key) - 1];
+    if (!meta) return;
+    if (activeTool === "socket" || activeTool === "erase-socket") {
+      brushSocketGlyph = meta.id;
+      activeTool = "socket";
+    } else {
+      brushBlockGlyph = meta.id;
+      activeTool = "block";
+    }
+    updateToolButtons();
+  }
+});
+
 // Initial bootstrap
+updateHistoryButtons();
+renderRulesPanel();
 renderThemePills();
 updatePlayPackLink();
 updateToolButtons();

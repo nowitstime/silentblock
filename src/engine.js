@@ -119,6 +119,8 @@ export function step(state, directionName, options = {}) {
 
   const recipes = options.recipes ?? DEFAULT_RECIPES;
   const allowChainMerge = options.allowChainMerge ?? false;
+  const sharpSteps = options.sharpSteps ?? 1;
+  const inheritBox = options.inheritBox ?? "moving";
   const { width, height, tiles } = state;
 
   const grid = Array.from({ length: height }, () => Array(width).fill(null));
@@ -137,7 +139,7 @@ export function step(state, directionName, options = {}) {
     const block = grid[y][x];
     if (!block) continue;
 
-    const maxSteps = block.box === BOXES.SHARP ? 1 : Infinity;
+    const maxSteps = block.box === BOXES.SHARP ? sharpSteps : Infinity;
     let cx = x;
     let cy = y;
     let steps = 0;
@@ -167,6 +169,7 @@ export function step(state, directionName, options = {}) {
           targetBox: occupant.box,
           direction: directionName,
           axis: dir.axis,
+          inheritBox,
         });
 
         if (match) {

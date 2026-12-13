@@ -20,6 +20,32 @@ function drawRoundedRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+/**
+ * Dice-style dot positions (offsets in units of block size) for the counting glyphs.
+ */
+const DOT_LAYOUTS = {
+  [GLYPHS.DOT2]: [[-0.2, -0.2], [0.2, 0.2]],
+  [GLYPHS.DOT3]: [[-0.22, -0.22], [0, 0], [0.22, 0.22]],
+  [GLYPHS.DOT4]: [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]],
+  [GLYPHS.DOT2H]: [[-0.2, 0], [0.2, 0]],
+  [GLYPHS.DOT2V]: [[0, -0.2], [0, 0.2]],
+  [GLYPHS.DOT3H]: [[-0.26, 0], [0, 0], [0.26, 0]],
+  [GLYPHS.DOT3V]: [[0, -0.26], [0, 0], [0, 0.26]],
+  [GLYPHS.DOT3L]: [[-0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]],
+};
+
+/**
+ * Split wall tiles into "outer" walls (on the board's edge row/column) and
+ * inner walls. With thin outer walls enabled, outer walls are drawn as a thin
+ * line around the floor instead of full tiles; inner walls stay thick blockers.
+ */
+export function isOuterWall(tiles, x, y) {
+  const height = tiles.length;
+  const width = tiles[0]?.length ?? 0;
+  if (tiles[y]?.[x] !== TILES.WALL) return false;
+  return x === 0 || y === 0 || x === width - 1 || y === height - 1;
+}
+
 function drawGlyphSolid(ctx, glyph, cx, cy, blockSize, color) {
   ctx.save();
   ctx.fillStyle = color;
@@ -33,6 +59,13 @@ function drawGlyphSolid(ctx, glyph, cx, cy, blockSize, color) {
     ctx.beginPath();
     ctx.arc(cx, cy, blockSize * 0.165, 0, Math.PI * 2);
     ctx.fill();
+  } else if (DOT_LAYOUTS[glyph]) {
+    const r = blockSize * 0.1;
+    for (const [ox, oy] of DOT_LAYOUTS[glyph]) {
+      ctx.beginPath();
+      ctx.arc(cx + ox * blockSize, cy + oy * blockSize, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (glyph === GLYPHS.HLINE) {
     ctx.fillRect(cx - arm, cy - thickness / 2, arm * 2, thickness);
   } else if (glyph === GLYPHS.VLINE) {
@@ -42,6 +75,21 @@ function drawGlyphSolid(ctx, glyph, cx, cy, blockSize, color) {
     ctx.fillRect(cx - thickness / 2, cy - arm, thickness, arm * 2);
   }
   ctx.restore();
+}
+
+/**
+ * Draw a single glyph as a small icon (used by editor palette buttons).
+ */
+export function drawGlyphIcon(canvas, glyph, color, cssSize = 26) {
+  const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+  canvas.width = Math.round(cssSize * dpr);
+  canvas.height = Math.round(cssSize * dpr);
+  canvas.style.width = `${cssSize}px`;
+  canvas.style.height = `${cssSize}px`;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssSize, cssSize);
+  drawGlyphSolid(ctx, glyph, cssSize / 2, cssSize / 2, cssSize * 1.15, color);
 }
 
 function drawSocketGlyphDotted(ctx, glyph, cx, cy, tileSize, strokeColor) {
@@ -62,6 +110,13 @@ function drawSocketGlyphDotted(ctx, glyph, cx, cy, tileSize, strokeColor) {
     ctx.beginPath();
     ctx.arc(cx, cy, blockScale * 0.175, 0, Math.PI * 2);
     ctx.stroke();
+  } else if (DOT_LAYOUTS[glyph]) {
+    ctx.setLineDash([]);
+    for (const [ox, oy] of DOT_LAYOUTS[glyph]) {
+      ctx.beginPath();
+      ctx.arc(cx + ox * blockScale, cy + oy * blockScale, blockScale * 0.095, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   } else if (glyph === GLYPHS.HLINE) {
     drawRoundedRectPath(ctx, cx - arm, cy - barHalf, arm * 2, barHalf * 2, barHalf);
     ctx.stroke();
@@ -170,6 +225,9 @@ export class BoardRenderer {
     this.padding = options.padding ?? 14;
     this.maxTileSize = options.maxTileSize ?? 92;
     this.showCoords = options.showCoords ?? false;
+    this.thinOuterWalls = options.thinOuterWalls ?? true;
+    // Editor aid: faintly show outer wall tiles in thin mode so they stay paintable.
+    this.ghostOuterWalls = options.ghostOuterWalls ?? false;
 
     this.state = null;
     this.hoverTile = null;
@@ -308,9 +366,14 @@ export class BoardRenderer {
     const boardW = width * tileSize;
     const boardH = height * tileSize;
 
-    // Subtle board outer frame
-    ctx.fillStyle = theme.boardBg;
-    ctx.fillRect(originX - 1, originY - 1, boardW + 2, boardH + 2);
+    const thin = this.thinOuterWalls;
+    const outer = (x, y) => thin && isOuterWall(tiles, x, y);
+
+    // Subtle board outer frame (thin mode lets the page show through the outer ring)
+    if (!thin) {
+      ctx.fillStyle = theme.boardBg;
+      ctx.fillRect(originX - 1, originY - 1, boardW + 2, boardH + 2);
+    }
 
     // 1. Draw floor tiles & subtle grid lines
     for (let y = 0; y < height; y++) {
@@ -323,9 +386,15 @@ export class BoardRenderer {
           ctx.strokeStyle = theme.gridLine;
           ctx.lineWidth = 1;
           ctx.strokeRect(px + 0.5, py + 0.5, tileSize - 1, tileSize - 1);
-        } else {
+        } else if (!outer(x, y)) {
           ctx.fillStyle = theme.wall;
           ctx.fillRect(px, py, tileSize, tileSize);
+        } else if (this.ghostOuterWalls) {
+          ctx.save();
+          ctx.globalAlpha = 0.12;
+          ctx.fillStyle = theme.wall;
+          ctx.fillRect(px + 1, py + 1, tileSize - 2, tileSize - 2);
+          ctx.restore();
         }
       }
     }
@@ -335,7 +404,7 @@ export class BoardRenderer {
     ctx.lineWidth = 1;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
-        if (tiles[y][x] !== TILES.WALL) continue;
+        if (tiles[y][x] !== TILES.WALL || outer(x, y)) continue;
         const px = originX + x * tileSize;
         const py = originY + y * tileSize;
         if (y > 0 && tiles[y - 1][x] === TILES.FLOOR) {
@@ -361,6 +430,26 @@ export class BoardRenderer {
           ctx.moveTo(px + tileSize - 0.5, py);
           ctx.lineTo(px + tileSize - 0.5, py + tileSize);
           ctx.stroke();
+        }
+      }
+    }
+
+    // 2b. Thin outer walls: a crisp line wherever floor meets an outer wall or the board edge
+    if (thin) {
+      const lw = Math.max(2, Math.round(tileSize * 0.045));
+      ctx.fillStyle = theme.wall;
+      const isOpenEdge = (nx, ny) =>
+        nx < 0 || ny < 0 || nx >= width || ny >= height || isOuterWall(tiles, nx, ny);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          if (tiles[y][x] !== TILES.FLOOR) continue;
+          const px = originX + x * tileSize;
+          const py = originY + y * tileSize;
+          // Lines sit just outside the floor tile and overlap at corners so joins are clean.
+          if (isOpenEdge(x, y - 1)) ctx.fillRect(px - lw, py - lw, tileSize + lw * 2, lw);
+          if (isOpenEdge(x, y + 1)) ctx.fillRect(px - lw, py + tileSize, tileSize + lw * 2, lw);
+          if (isOpenEdge(x - 1, y)) ctx.fillRect(px - lw, py - lw, lw, tileSize + lw * 2);
+          if (isOpenEdge(x + 1, y)) ctx.fillRect(px + tileSize, py - lw, lw, tileSize + lw * 2);
         }
       }
     }

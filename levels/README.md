@@ -35,3 +35,28 @@ Each room is stored as a plain JSON/JS object inside a list of rooms, keeping te
 ## Level Editor Integration
 
 `editor.html` edits this format directly—letting you resize grids, paint tiles/sockets/blocks, 1-click playtest, manage a room list, and import/export clean JSON.
+
+## Packs and Rules
+
+The editor's "Export Pack" writes a pack that bundles the rules with the rooms:
+
+```json
+{
+  "rules": {
+    "physics": { "allowChainMerge": false, "sharpSteps": 1, "inheritBox": "moving" },
+    "recipes": [
+      { "id": "dot-dot-horizontal", "movingGlyph": "dot", "targetGlyph": "dot", "resultGlyph": "hline",
+        "axis": "horizontal", "direction": "any", "movingBox": "any", "targetBox": "any",
+        "resultBox": "inherit", "symmetric": true }
+    ]
+  },
+  "rooms": [ /* room objects as above */ ]
+}
+```
+
+- `physics.allowChainMerge`: a block that merged this swipe may merge again.
+- `physics.sharpSteps`: tiles a Sharp block moves per swipe (1–4).
+- `physics.inheritBox`: merged block takes the `"moving"` or `"target"` block's box (when a recipe's `resultBox` is `"inherit"`).
+- Recipe fields are documented in `src/recipes.js`; the ruleset schema lives in `src/rules.js`.
+
+A plain array of rooms still imports (rules are left unchanged). The editor's rules are edited in its **Rules** tab, saved to `localStorage`, and used by playtest, the solver and `index.html?pack=editor`.

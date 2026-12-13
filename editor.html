@@ -54,6 +54,7 @@
           </div>
 
           <div class="btn-row" style="flex:0 0 auto;">
+            <button id="toggle-thin-walls-btn" class="btn btn-sm is-active" type="button" title="Draw the room's outer edge as a thin line">Thin Edges</button>
             <button id="toggle-coords-btn" class="btn btn-sm" type="button">Coords</button>
             <button id="edit-undo-btn" class="btn btn-sm" type="button" title="Undo edit (Ctrl/Cmd+Z)" disabled>Undo</button>
             <button id="edit-redo-btn" class="btn btn-sm" type="button" title="Redo edit (Ctrl/Cmd+Shift+Z)" disabled>Redo</button>
@@ -67,22 +68,47 @@
           <div id="playtest-banner" class="playtest-banner" hidden>CLEARED</div>
         </div>
 
+        <!-- Phone brush dock: the brush sits right under the board on small screens -->
+        <section id="brush-dock" class="brush-dock" aria-label="Brush">
+          <div class="dock-tools">
+            <button class="dock-btn" type="button" data-tool="block">Block</button>
+            <button class="dock-btn" type="button" data-tool="socket">Socket</button>
+            <button class="dock-btn" type="button" data-tool="wall">Wall</button>
+            <button class="dock-btn" type="button" data-tool="floor">Floor</button>
+            <button class="dock-btn" type="button" data-tool="erase">Erase</button>
+            <button class="dock-btn" type="button" data-tool="pick">Pick</button>
+          </div>
+          <div class="dock-brush">
+            <div id="dock-box" class="dock-box"></div>
+            <div id="dock-glyphs" class="dock-glyphs"></div>
+          </div>
+        </section>
+
         <section class="solver-box" aria-label="Solvability checker">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <span class="panel-label">BFS Solvability Checker</span>
             <div class="btn-row" style="flex:0 0 auto;">
               <button id="check-solvable-btn" class="btn btn-sm btn-primary" type="button">Check Solvable</button>
               <button id="replay-solution-btn" class="btn btn-sm" type="button" disabled>Watch Solution</button>
+              <button id="check-all-btn" class="btn btn-sm" type="button">Check All Rooms</button>
             </div>
           </div>
           <div id="solver-result" class="solver-result">
             Click "Check Solvable" to find the shortest move sequence or detect dead rooms.
           </div>
+          <div id="check-all-result" class="check-all-result" hidden></div>
         </section>
       </main>
 
       <!-- Right panel: Room properties, Paint palette, JSON import/export -->
       <aside class="editor-panel editor-panel-right" aria-label="Editing tools">
+        <div class="panel-tabs" role="tablist" aria-label="Editor panels">
+          <button class="panel-tab is-active" type="button" role="tab" data-tab="build">Build</button>
+          <button class="panel-tab" type="button" role="tab" data-tab="rules">Rules</button>
+          <button class="panel-tab" type="button" role="tab" data-tab="pack">Pack JSON</button>
+        </div>
+
+        <div class="tab-panel" data-panel="build">
         <div class="panel-section">
           <div class="panel-label">Room Properties</div>
           <div class="field-grid">
@@ -114,6 +140,8 @@
           <div class="tool-grid">
             <button id="tool-floor" class="btn btn-sm" type="button" data-tool="floor">Floor</button>
             <button id="tool-wall" class="btn btn-sm" type="button" data-tool="wall">Wall</button>
+            <button class="btn btn-sm" type="button" data-tool="erase" title="Erase block and socket (or right-click)">Erase</button>
+            <button class="btn btn-sm" type="button" data-tool="pick" title="Copy a tile into the brush (or Alt+click)">Pick</button>
           </div>
         </div>
 
@@ -145,24 +173,80 @@
           <div class="tool-hint">
             Blocks and sockets sit on separate layers—painting a block onto a socket keeps both. Right-click clears a tile's block/socket.
           </div>
+          <div class="tool-hint">
+            Shortcuts: B block · S socket · W wall · F floor · E erase · X rounded/sharp · 1–8 glyph ·
+            Alt+click copy tile into brush · Ctrl+Z / Ctrl+Shift+Z undo/redo · P playtest.
+          </div>
         </div>
 
+        </div>
+
+        <div class="tab-panel" data-panel="rules" hidden>
+          <div class="panel-section">
+            <div class="panel-label">Start From a Preset</div>
+            <div class="btn-row">
+              <select id="rule-preset-select" class="preset-select" aria-label="Rules preset"></select>
+              <button id="load-preset-btn" class="btn btn-sm" type="button">Load</button>
+            </div>
+            <div class="tool-hint">Loading a preset replaces your recipes and physics (Ctrl+Z undoes it).</div>
+          </div>
+
+          <div class="panel-section">
+            <div class="panel-label">Physics</div>
+            <label class="check-row">
+              <input id="rule-chain-merge" type="checkbox" />
+              <span>Chain merging <span class="tool-hint">(a block that merged can merge again in the same swipe)</span></span>
+            </label>
+            <div class="field-grid">
+              <div class="field">
+                <label for="rule-sharp-steps">Sharp block steps</label>
+                <select id="rule-sharp-steps"></select>
+              </div>
+              <div class="field">
+                <label for="rule-inherit-box">Merged block's box</label>
+                <select id="rule-inherit-box">
+                  <option value="moving">Moving block</option>
+                  <option value="target">Target block</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="panel-label">Merge Recipes</div>
+            <div class="tool-hint">
+              Moving block + target block → result. When several recipes match, the most specific one wins
+              (one-way &gt; direction &gt; axis / box filters).
+            </div>
+            <div id="recipe-list" class="recipe-list"></div>
+            <div class="btn-row">
+              <button id="add-recipe-btn" class="btn btn-sm" type="button">+ Add Recipe</button>
+            </div>
+            <div id="rules-status" class="status-msg" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel="pack" hidden>
         <div class="panel-section">
           <div class="panel-label">JSON Import / Export</div>
           <div class="btn-row">
             <button id="export-room-btn" class="btn btn-sm" type="button">Export Room</button>
-            <button id="export-all-btn" class="btn btn-sm" type="button">Export All</button>
+            <button id="export-all-btn" class="btn btn-sm" type="button">Export Pack</button>
           </div>
           <textarea
             id="json-textarea"
             class="json-area"
-            placeholder="Paste a single room JSON object or an array of rooms to import..."
+            placeholder="Paste a single room, an array of rooms, or a full pack { rules, rooms } to import..."
           ></textarea>
           <div class="btn-row">
             <button id="copy-json-btn" class="btn btn-sm" type="button">Copy JSON</button>
             <button id="import-json-btn" class="btn btn-sm btn-primary" type="button">Import JSON</button>
           </div>
           <div id="json-status" class="status-msg" aria-live="polite"></div>
+          <div class="tool-hint">
+            "Export Pack" includes your rules and every room. Importing a pack replaces both.
+          </div>
+        </div>
         </div>
       </aside>
     </div>

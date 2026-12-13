@@ -12,7 +12,8 @@ import { GLYPHS } from "./constants.js";
  * - movingBox (optional, default "any"): "any" | "rounded" | "sharp"
  * - targetBox (optional, default "any"): "any" | "rounded" | "sharp"
  * - symmetric (optional, default false): when true, also matches reversed (target, moving)
- * - resultBox (optional, default "inherit"): "inherit" (uses moving block's box) | "rounded" | "sharp"
+ * - resultBox (optional, default "inherit"): "inherit" | "rounded" | "sharp"
+ *   ("inherit" uses the moving block's box, or the target's when ctx.inheritBox === "target")
  *
  * When multiple recipes match a collision, the rule with the highest specificity score wins;
  * on a tie, the rule listed first wins.
@@ -114,7 +115,9 @@ export function matchRecipe(recipes, ctx) {
 
   const resultBox =
     !bestRule.resultBox || bestRule.resultBox === "inherit"
-      ? ctx.movingBox
+      ? ctx.inheritBox === "target"
+        ? ctx.targetBox
+        : ctx.movingBox
       : bestRule.resultBox;
 
   return {

@@ -2,7 +2,7 @@ import { DEFAULT_THEME, STORAGE_KEYS, THEMES, getTheme } from "./constants.js";
 import { cloneState, createInitialState, step } from "./engine.js";
 import { createInputController } from "./input.js";
 import { DEFAULT_LEVELS, cloneLevels, normalizeLevel, validateLevel } from "./levels.js";
-import { DEFAULT_RECIPES } from "./recipes.js";
+import { createDefaultRules, normalizeRules, toStepOptions } from "./rules.js";
 import { BoardRenderer } from "./renderer.js";
 
 function applyDocumentTheme(themeId) {
@@ -40,6 +40,18 @@ function loadLevelsFromPack(packParam) {
   return { levels: cloneLevels(DEFAULT_LEVELS), isEditorPack: false };
 }
 
+function loadRulesFromPack(isEditorPack) {
+  if (isEditorPack) {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.EDITOR_RULES);
+      if (raw) return normalizeRules(JSON.parse(raw));
+    } catch {
+      // Fall back cleanly to default rules
+    }
+  }
+  return createDefaultRules();
+}
+
 function resolveInitialRoomIndex(levels, roomParam) {
   if (!roomParam) return 0;
   const byId = levels.findIndex((lvl) => lvl.id === roomParam);
@@ -68,6 +80,7 @@ const initialTheme = THEMES[themeParam]
 
 const activeThemeId = applyDocumentTheme(initialTheme);
 const { levels, isEditorPack } = loadLevelsFromPack(params.get("pack"));
+const stepOptions = toStepOptions(loadRulesFromPack(isEditorPack));
 
 const roomNumberEl = document.getElementById("room-number");
 const prevRoomBtn = document.getElementById("prev-room-btn");
@@ -163,10 +176,7 @@ function executeDirection(dir) {
   }
 
   const prevState = currentState;
-  const result = step(prevState, dir, {
-    recipes: DEFAULT_RECIPES,
-    allowChainMerge: false,
-  });
+  const result = step(prevState, dir, stepOptions);
 
   if (!result.moved) {
     // A queued no-op move must not stall the moves queued behind it
