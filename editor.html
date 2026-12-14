@@ -21,6 +21,7 @@
 
       <div class="editor-topbar-controls">
         <div id="theme-pills" class="theme-pills" role="group" aria-label="Color theme presets"></div>
+        <button id="open-rules-btn" class="btn" type="button" title="Edit merge recipes and physics">Rules · <span id="rules-btn-name">Main</span></button>
         <button id="toggle-playtest-btn" class="btn btn-primary" type="button">Playtest</button>
         <a id="play-pack-link" class="btn" href="./index.html?pack=editor">Open in Game</a>
       </div>
@@ -28,9 +29,18 @@
 
     <div class="editor-workspace">
       <!-- Left panel: Room list -->
-      <aside class="editor-panel editor-panel-left" aria-label="Room list">
-        <div class="panel-section">
-          <div class="panel-label">Rooms</div>
+      <aside id="rooms-panel" class="editor-panel editor-panel-left" aria-label="Room list">
+        <!-- Collapsed (desktop): a thin rail of room numbers -->
+        <nav id="room-rail" class="room-rail" aria-label="Rooms">
+          <button id="rooms-expand-btn" class="rooms-collapse-btn" type="button" title="Show room list" aria-label="Show room list">&raquo;</button>
+          <div id="room-rail-list" class="room-rail-list"></div>
+          <button id="rail-new-room-btn" class="rail-room rail-add" type="button" title="New room" aria-label="New room">+</button>
+        </nav>
+        <div class="panel-section rooms-section">
+          <div class="rooms-head">
+            <div class="panel-label">Rooms</div>
+            <button id="rooms-collapse-btn" class="rooms-collapse-btn" type="button" title="Collapse room list" aria-label="Collapse room list" aria-expanded="true">&laquo;</button>
+          </div>
           <div id="room-list" class="room-list"></div>
           <div class="btn-row">
             <button id="new-room-btn" class="btn btn-sm" type="button">+ New</button>
@@ -54,6 +64,13 @@
 
       <!-- Center stage: Live Canvas + Playtest & BFS Solver -->
       <main class="editor-center">
+        <!-- Phone: current room with prev/next; "All rooms" opens the room list as a sheet -->
+        <div id="room-bar" class="room-bar">
+          <button id="room-prev-btn" class="btn btn-sm" type="button" aria-label="Previous room">&lsaquo;</button>
+          <div class="room-bar-name"><b id="room-bar-id"></b> <span id="room-bar-label"></span></div>
+          <button id="room-next-btn" class="btn btn-sm" type="button" aria-label="Next room">&rsaquo;</button>
+          <button id="room-sheet-btn" class="btn btn-sm" type="button" aria-expanded="false">All rooms &#9662;</button>
+        </div>
         <div class="editor-stage-bar">
           <div style="display:flex;align-items:center;gap:8px;">
             <span id="mode-badge" class="editor-mode-badge">Edit Mode</span>
@@ -142,7 +159,6 @@
       <aside class="editor-panel editor-panel-right" aria-label="Editing tools">
         <div class="panel-tabs" role="tablist" aria-label="Editor panels">
           <button class="panel-tab is-active" type="button" role="tab" data-tab="build">Build</button>
-          <button class="panel-tab" type="button" role="tab" data-tab="rules">Rules</button>
           <button class="panel-tab" type="button" role="tab" data-tab="pack">Pack JSON</button>
         </div>
 
@@ -190,7 +206,40 @@
 
         </div>
 
-        <div class="tab-panel" data-panel="rules" hidden>
+        <div class="tab-panel" data-panel="pack" hidden>
+        <div class="panel-section">
+          <div class="panel-label">JSON Import / Export</div>
+          <div class="btn-row">
+            <button id="export-room-btn" class="btn btn-sm" type="button">Export Room</button>
+            <button id="export-all-btn" class="btn btn-sm" type="button">Export Pack</button>
+          </div>
+          <textarea
+            id="json-textarea"
+            class="json-area"
+            placeholder="Paste a single room, an array of rooms, or a full pack { rules, rooms } to import..."
+          ></textarea>
+          <div class="btn-row">
+            <button id="copy-json-btn" class="btn btn-sm" type="button">Copy JSON</button>
+            <button id="import-json-btn" class="btn btn-sm btn-primary" type="button">Import JSON</button>
+          </div>
+          <div id="json-status" class="status-msg" aria-live="polite"></div>
+          <div class="tool-hint">
+            "Export Pack" includes your rules and every room. Importing a pack replaces both.
+          </div>
+        </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Rules popup: rulesets, presets, physics and merge recipes -->
+    <dialog id="rules-dialog" class="rules-dialog" aria-labelledby="rules-dialog-title">
+      <div class="rules-dialog-head">
+        <h2 id="rules-dialog-title">Rules</h2>
+        <span id="rules-dialog-sub" class="rules-dialog-sub"></span>
+        <button id="rules-close-btn" class="btn btn-sm" type="button" aria-label="Close rules">Done</button>
+      </div>
+      <div class="rules-dialog-body">
+        <div class="rules-col rules-col-settings">
           <div class="panel-section">
             <div class="panel-label">Ruleset</div>
             <div class="btn-row">
@@ -242,6 +291,8 @@
             </div>
           </div>
 
+        </div>
+        <div class="rules-col rules-col-recipes">
           <div class="panel-section">
             <div class="panel-label">Merge Recipes</div>
             <div class="tool-hint">
@@ -254,32 +305,9 @@
             </div>
             <div id="rules-status" class="status-msg" aria-live="polite"></div>
           </div>
-        </div>
-
-        <div class="tab-panel" data-panel="pack" hidden>
-        <div class="panel-section">
-          <div class="panel-label">JSON Import / Export</div>
-          <div class="btn-row">
-            <button id="export-room-btn" class="btn btn-sm" type="button">Export Room</button>
-            <button id="export-all-btn" class="btn btn-sm" type="button">Export Pack</button>
-          </div>
-          <textarea
-            id="json-textarea"
-            class="json-area"
-            placeholder="Paste a single room, an array of rooms, or a full pack { rules, rooms } to import..."
-          ></textarea>
-          <div class="btn-row">
-            <button id="copy-json-btn" class="btn btn-sm" type="button">Copy JSON</button>
-            <button id="import-json-btn" class="btn btn-sm btn-primary" type="button">Import JSON</button>
-          </div>
-          <div id="json-status" class="status-msg" aria-live="polite"></div>
-          <div class="tool-hint">
-            "Export Pack" includes your rules and every room. Importing a pack replaces both.
-          </div>
-        </div>
-        </div>
-      </aside>
-    </div>
+                </div>
+      </div>
+    </dialog>
 
     <script type="module">
       import(`./src/editor.js?v=${window.SB_BUILD}`);
