@@ -47,7 +47,10 @@ export function createSolverClient() {
   function spawnWorker() {
     if (workerBroken || typeof Worker === "undefined") return null;
     try {
-      const w = new Worker(new URL("./solver.worker.js", import.meta.url), { type: "module" });
+      // Carry this module's cache-busting stamp (?v=...) over to the worker.
+      const workerUrl = new URL("./solver.worker.js", import.meta.url);
+      workerUrl.search = new URL(import.meta.url).search;
+      const w = new Worker(workerUrl, { type: "module" });
       w.onmessage = (event) => {
         const msg = event.data;
         if (!pending || msg.id !== pending.id) return;

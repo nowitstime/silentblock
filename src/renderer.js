@@ -760,10 +760,12 @@ export class BoardRenderer {
           ctx.fillStyle = theme.wall;
           ctx.fillRect(px, py, tileSize, tileSize);
         } else if (this.ghostOuterWalls) {
+          // One continuous tint (no per-tile gaps) so the outside reads as a single
+          // area that meets the thin edge line cleanly.
           ctx.save();
-          ctx.globalAlpha = 0.12;
+          ctx.globalAlpha = 0.1;
           ctx.fillStyle = theme.wall;
-          ctx.fillRect(px + 1, py + 1, tileSize - 2, tileSize - 2);
+          ctx.fillRect(px, py, tileSize, tileSize);
           ctx.restore();
         }
       }
