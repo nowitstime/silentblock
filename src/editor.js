@@ -279,7 +279,7 @@ const renderer = new BoardRenderer(canvasEl, {
 // Brush: tools, options, recent brushes and their shortcuts live in editor-brush.js
 const brushPanel = createBrushPanel({
   getThemeId: () => activeThemeId,
-  isEnabled: () => !isPlaytest,
+  isEnabled: () => !isPlaytest && !isRulesOpen(),
   onChange: () => {
     renderer.setHoverPreview(brushPanel.stamp());
     canvasEl.dataset.tool = brushPanel.brush.tool;
@@ -334,20 +334,88 @@ function renderRoomList() {
     const result = cachedResult(room);
     if (result) btn.appendChild(renderBadges(statBadges(result), "room-badges"));
     btn.addEventListener("click", () => {
-      if (isPlaytest) exitPlaytest();
-      selectedIndex = idx;
-      clearSolverOutput();
-      syncFormFromRoom();
-      renderRoomList();
-      renderBoard();
+      selectRoom(idx);
+      setRoomSheetOpen(false);
     });
     roomListEl.appendChild(btn);
   });
 
+  renderRoomRail();
   renderCheckAll();
   moveUpBtn.disabled = selectedIndex <= 0;
   moveDownBtn.disabled = selectedIndex >= rooms.length - 1;
   delRoomBtn.disabled = rooms.length <= 1;
+}
+
+// Collapsible rooms: a rail of room numbers on desktop, a room bar + sheet on phones
+const ROOMS_COLLAPSED_KEY = "silentblock.editor.roomsCollapsed";
+const roomRailListEl = document.getElementById("room-rail-list");
+const roomBarIdEl = document.getElementById("room-bar-id");
+const roomBarLabelEl = document.getElementById("room-bar-label");
+const roomPrevBtn = document.getElementById("room-prev-btn");
+const roomNextBtn = document.getElementById("room-next-btn");
+const roomSheetBtn = document.getElementById("room-sheet-btn");
+const roomsCollapseBtn = document.getElementById("rooms-collapse-btn");
+const roomsExpandBtn = document.getElementById("rooms-expand-btn");
+
+function renderRoomRail() {
+  roomRailListEl.innerHTML = "";
+  rooms.forEach((room, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `rail-room${idx === selectedIndex ? " is-selected" : ""}`;
+    btn.textContent = room.id;
+    btn.title = room.name || room.id;
+    btn.setAttribute("aria-label", `Room ${room.id} ${room.name || ""}`.trim());
+    btn.addEventListener("click", () => selectRoom(idx));
+    roomRailListEl.appendChild(btn);
+  });
+  const room = currentRoom();
+  roomBarIdEl.textContent = room.id;
+  roomBarLabelEl.textContent = room.name || "";
+  roomPrevBtn.disabled = selectedIndex <= 0;
+  roomNextBtn.disabled = selectedIndex >= rooms.length - 1;
+}
+
+function setRoomsCollapsed(collapsed) {
+  document.body.classList.toggle("rooms-collapsed", collapsed);
+  roomsCollapseBtn.setAttribute("aria-expanded", String(!collapsed));
+  try {
+    localStorage.setItem(ROOMS_COLLAPSED_KEY, collapsed ? "1" : "0");
+  } catch {
+    // Ignore storage errors
+  }
+  // The board column changed width
+  requestAnimationFrame(() => {
+    renderer.resize();
+    renderer.render();
+  });
+}
+
+function setRoomSheetOpen(open) {
+  document.body.classList.toggle("rooms-sheet-open", open);
+  roomSheetBtn.setAttribute("aria-expanded", String(open));
+}
+
+roomsCollapseBtn.addEventListener("click", () => {
+  if (window.matchMedia("(max-width: 960px)").matches) setRoomSheetOpen(false);
+  else setRoomsCollapsed(true);
+});
+roomsExpandBtn.addEventListener("click", () => setRoomsCollapsed(false));
+document.getElementById("rail-new-room-btn").addEventListener("click", () => newRoomBtn.click());
+roomPrevBtn.addEventListener("click", () => selectedIndex > 0 && selectRoom(selectedIndex - 1));
+roomNextBtn.addEventListener("click", () => selectedIndex < rooms.length - 1 && selectRoom(selectedIndex + 1));
+roomSheetBtn.addEventListener("click", () =>
+  setRoomSheetOpen(!document.body.classList.contains("rooms-sheet-open")),
+);
+const roomsBackdrop = document.createElement("div");
+roomsBackdrop.className = "rooms-backdrop";
+roomsBackdrop.addEventListener("click", () => setRoomSheetOpen(false));
+document.body.appendChild(roomsBackdrop);
+try {
+  if (localStorage.getItem(ROOMS_COLLAPSED_KEY) === "1") document.body.classList.add("rooms-collapsed");
+} catch {
+  // Ignore storage errors
 }
 
 function escapeHtml(text) {
@@ -1348,6 +1416,26 @@ document.querySelectorAll("[data-tab]").forEach((tabBtn) => {
   });
 });
 
+// Rules popup
+const rulesDialogEl = document.getElementById("rules-dialog");
+const openRulesBtn = document.getElementById("open-rules-btn");
+const rulesBtnNameEl = document.getElementById("rules-btn-name");
+const rulesDialogSubEl = document.getElementById("rules-dialog-sub");
+
+function isRulesOpen() {
+  return rulesDialogEl.open;
+}
+
+openRulesBtn.addEventListener("click", () => {
+  if (isPlaytest) exitPlaytest();
+  rulesDialogEl.showModal();
+});
+document.getElementById("rules-close-btn").addEventListener("click", () => rulesDialogEl.close());
+// Click on the backdrop (outside the dialog box) closes it
+rulesDialogEl.addEventListener("click", (e) => {
+  if (e.target === rulesDialogEl) rulesDialogEl.close();
+});
+
 // Rules lab
 const GLYPH_BY_ID = new Map(GLYPH_META.map((g) => [g.id, g]));
 const glyphText = (id) => {
@@ -1369,6 +1457,21 @@ function makeSelect(options, value, labelFor, onChange) {
 }
 
 const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+// Recipes whose options are folded open in the Rules popup (by recipe id)
+const expandedRecipes = new Set();
+
+/** Short condition text for a recipe's one-line row, e.g. "horizontal swipes · either order". */
+function recipeConditions(r) {
+  const parts = [];
+  if (r.direction !== "any") parts.push(`${r.direction} swipes`);
+  else if (r.axis !== "any") parts.push(`${r.axis} swipes`);
+  else parts.push("any swipe");
+  if (!r.symmetric) parts.push("one way");
+  if (r.movingBox !== "any" || r.targetBox !== "any") parts.push("shape filter");
+  if (r.resultBox !== "inherit") parts.push(`makes ${r.resultBox}`);
+  return parts.join(" · ");
+}
 
 function describeRecipe(r) {
   const parts = [];
@@ -1408,6 +1511,7 @@ function renderRulesetControls() {
     select.value = library.active;
   }
   rulesetNameInput.value = activeRuleset(library).name;
+  rulesBtnNameEl.textContent = activeRuleset(library).name;
   rulesetDelBtn.disabled = library.sets.length <= 1;
   compareRulesetsEl.disabled = solverBusy || library.sets.length < 2;
   if (library.sets.length < 2) compareRulesetsEl.checked = false;
@@ -1501,11 +1605,15 @@ function renderRulesPanel() {
     if (check.errors.some((e) => e.startsWith(`Recipe #${idx + 1} `))) {
       card.classList.add("is-invalid");
     }
+    const expanded = expandedRecipes.has(recipe.id);
+    card.classList.toggle("is-expanded", expanded);
 
+    // One readable line: [moving] + [target] → [result]   conditions   [Options] [✕]
     const formula = document.createElement("div");
     formula.className = "recipe-formula";
     const sym = (text) => {
       const span = document.createElement("span");
+      span.className = "recipe-sym";
       span.textContent = text;
       return span;
     };
@@ -1513,64 +1621,80 @@ function renderRulesPanel() {
     del.type = "button";
     del.className = "icon-x";
     del.title = "Delete recipe";
+    del.setAttribute("aria-label", "Delete recipe");
     del.textContent = "✕";
     del.addEventListener("click", () =>
       updateRules((draft) => {
         draft.recipes.splice(idx, 1);
       }),
     );
+    const conditions = document.createElement("span");
+    conditions.className = "recipe-conditions";
+    conditions.textContent = recipeConditions(recipe);
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = `btn btn-sm recipe-more${expanded ? " is-active" : ""}`;
+    more.textContent = expanded ? "Options ▴" : "Options ▾";
+    more.setAttribute("aria-expanded", String(expanded));
+    more.addEventListener("click", () => {
+      if (expandedRecipes.has(recipe.id)) expandedRecipes.delete(recipe.id);
+      else expandedRecipes.add(recipe.id);
+      renderRulesPanel();
+    });
     formula.append(
       makeSelect(glyphIds, recipe.movingGlyph, glyphText, set("movingGlyph")),
       sym("+"),
       makeSelect(glyphIds, recipe.targetGlyph, glyphText, set("targetGlyph")),
       sym("→"),
       makeSelect(glyphIds, recipe.resultGlyph, glyphText, set("resultGlyph")),
+      conditions,
+      more,
       del,
     );
+    for (const select of formula.querySelectorAll("select")) select.classList.add("glyph-select");
 
     const filters = document.createElement("div");
     filters.className = "recipe-filters";
+    filters.hidden = !expanded;
     const labeled = (text, control) => {
       const label = document.createElement("label");
       label.append(text, control);
       return label;
     };
-    filters.append(
-      labeled("Axis", makeSelect(AXIS_OPTIONS, recipe.axis, capitalize, set("axis"))),
-      labeled(
-        "Direction",
-        makeSelect(DIRECTION_OPTIONS, recipe.direction, capitalize, set("direction")),
-      ),
-      labeled(
-        "Result box",
-        makeSelect(RESULT_BOX_OPTIONS, recipe.resultBox, capitalize, set("resultBox")),
-      ),
-      labeled(
-        "Mover box",
-        makeSelect(RULE_BOX_OPTIONS, recipe.movingBox, capitalize, set("movingBox")),
-      ),
-      labeled(
-        "Target box",
-        makeSelect(RULE_BOX_OPTIONS, recipe.targetBox, capitalize, set("targetBox")),
-      ),
-    );
-
     const symLabel = document.createElement("label");
-    symLabel.className = "check-row";
+    symLabel.className = "check-row recipe-either";
     const symBox = document.createElement("input");
     symBox.type = "checkbox";
     symBox.checked = recipe.symmetric;
     symBox.addEventListener("change", () => set("symmetric")(symBox.checked));
     symLabel.append(symBox, "Either order");
+    filters.append(
+      labeled("Swipe axis", makeSelect(AXIS_OPTIONS, recipe.axis, capitalize, set("axis"))),
+      labeled(
+        "Swipe direction",
+        makeSelect(DIRECTION_OPTIONS, recipe.direction, capitalize, set("direction")),
+      ),
+      labeled(
+        "Moving block shape",
+        makeSelect(RULE_BOX_OPTIONS, recipe.movingBox, capitalize, set("movingBox")),
+      ),
+      labeled(
+        "Target block shape",
+        makeSelect(RULE_BOX_OPTIONS, recipe.targetBox, capitalize, set("targetBox")),
+      ),
+      labeled(
+        "Result shape",
+        makeSelect(RESULT_BOX_OPTIONS, recipe.resultBox, capitalize, set("resultBox")),
+      ),
+      symLabel,
+    );
+
     const summary = document.createElement("div");
     summary.className = "recipe-summary";
+    summary.hidden = !expanded;
     summary.textContent = describeRecipe(recipe);
 
-    const meta = document.createElement("div");
-    meta.className = "recipe-meta";
-    meta.append(symLabel);
-
-    card.append(formula, filters, meta, summary);
+    card.append(formula, filters, summary);
     recipeListEl.appendChild(card);
   });
 
@@ -1581,6 +1705,7 @@ function renderRulesPanel() {
     recipeListEl.appendChild(empty);
   }
 
+  rulesDialogSubEl.textContent = `${activeRuleset(library).name} · ${rules.recipes.length} ${rules.recipes.length === 1 ? "recipe" : "recipes"} · shared by playtest, solver and game`;
   rulesStatusEl.textContent = check.valid
     ? `${rules.recipes.length} ${rules.recipes.length === 1 ? "recipe" : "recipes"} · saved with the pack`
     : check.errors[0];
@@ -1606,6 +1731,7 @@ addRecipeBtn.addEventListener("click", () =>
     const used = new Set(draft.recipes.map((r) => r.id));
     let n = draft.recipes.length + 1;
     while (used.has(`recipe-${n}`)) n += 1;
+    expandedRecipes.add(`recipe-${n}`);
     draft.recipes.push(
       normalizeRecipe(
         {
@@ -1722,7 +1848,7 @@ function renderCheckAll() {
 window.addEventListener("keydown", (e) => {
   const target = e.target;
   if (target instanceof HTMLElement && target.closest("input, textarea, select, button")) return;
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || isRulesOpen()) return;
   const key = e.key.toLowerCase();
   if (key === "p" || key === "enter") {
     e.preventDefault();

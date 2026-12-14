@@ -804,24 +804,37 @@ export class BoardRenderer {
       }
     }
 
-    // 2b. Thin outer walls: a crisp line wherever floor meets an outer wall or the board edge
+    // 2b. Thin outer walls: a crisp line around the room (floor plus thick inner walls)
+    //     wherever it meets an outer wall or the board edge. Inner walls count as room so
+    //     the line runs along them too instead of stopping short with a nub.
+    //     Each edge is a band just outside its tile, stretched by the line width at
+    //     both ends so outside corners fill in. Clipping to "not floor" trims those
+    //     stretches at inside corners (no stubs poking into the room), and filling every
+    //     band as one path avoids darker seams where bands overlap.
     if (thin) {
       const lw = Math.max(2, Math.round(tileSize * 0.045));
-      ctx.fillStyle = theme.wall;
       const isOpenEdge = (nx, ny) =>
         nx < 0 || ny < 0 || nx >= width || ny >= height || isOuterWall(tiles, nx, ny);
+      const bands = new Path2D();
+      const floorArea = new Path2D();
+      floorArea.rect(originX - tileSize, originY - tileSize, boardW + tileSize * 2, boardH + tileSize * 2);
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
-          if (tiles[y][x] !== TILES.FLOOR) continue;
+          if (outer(x, y)) continue;
           const px = originX + x * tileSize;
           const py = originY + y * tileSize;
-          // Lines sit just outside the floor tile and overlap at corners so joins are clean.
-          if (isOpenEdge(x, y - 1)) ctx.fillRect(px - lw, py - lw, tileSize + lw * 2, lw);
-          if (isOpenEdge(x, y + 1)) ctx.fillRect(px - lw, py + tileSize, tileSize + lw * 2, lw);
-          if (isOpenEdge(x - 1, y)) ctx.fillRect(px - lw, py - lw, lw, tileSize + lw * 2);
-          if (isOpenEdge(x + 1, y)) ctx.fillRect(px + tileSize, py - lw, lw, tileSize + lw * 2);
+          floorArea.rect(px, py, tileSize, tileSize);
+          if (isOpenEdge(x, y - 1)) bands.rect(px - lw, py - lw, tileSize + lw * 2, lw);
+          if (isOpenEdge(x, y + 1)) bands.rect(px - lw, py + tileSize, tileSize + lw * 2, lw);
+          if (isOpenEdge(x - 1, y)) bands.rect(px - lw, py - lw, lw, tileSize + lw * 2);
+          if (isOpenEdge(x + 1, y)) bands.rect(px + tileSize, py - lw, lw, tileSize + lw * 2);
         }
       }
+      ctx.save();
+      ctx.clip(floorArea, "evenodd"); // everything around the board except the room's tiles
+      ctx.fillStyle = theme.wall;
+      ctx.fill(bands, "nonzero");
+      ctx.restore();
     }
 
     // 3. Floor sockets, tinted when filled. Mid-slide only sockets that stay
