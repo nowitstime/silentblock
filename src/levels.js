@@ -15,17 +15,16 @@ function gridFromRows(rows) {
   );
 }
 
+export const MIN_ROOM_SIZE = 1;
+export const MAX_ROOM_SIZE = 12;
+
 /**
- * Create a clean blank room with wall borders and open interior floor.
+ * Create a blank room: all floor, no walls. The board's edge already stops blocks.
  */
 export function createEmptyLevel(width = 5, height = 5, id = "01", name = "Untitled Room") {
-  const w = Math.max(3, Math.min(12, Math.floor(width)));
-  const h = Math.max(3, Math.min(12, Math.floor(height)));
-  const tiles = Array.from({ length: h }, (_, y) =>
-    Array.from({ length: w }, (_, x) =>
-      x === 0 || y === 0 || x === w - 1 || y === h - 1 ? TILES.WALL : TILES.FLOOR
-    )
-  );
+  const w = Math.max(MIN_ROOM_SIZE, Math.min(MAX_ROOM_SIZE, Math.floor(width)));
+  const h = Math.max(MIN_ROOM_SIZE, Math.min(MAX_ROOM_SIZE, Math.floor(height)));
+  const tiles = Array.from({ length: h }, () => Array.from({ length: w }, () => TILES.FLOOR));
   return {
     id: String(id),
     name,
@@ -37,17 +36,31 @@ export function createEmptyLevel(width = 5, height = 5, id = "01", name = "Untit
   };
 }
 
+/** Whether every tile on the room's outer ring is a wall. */
+export function hasWallBorder(level) {
+  const { width: w, height: h, tiles } = level;
+  if (w < 3 || h < 3) return false;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const edge = x === 0 || y === 0 || x === w - 1 || y === h - 1;
+      if (edge && tiles[y][x] !== TILES.WALL) return false;
+    }
+  }
+  return true;
+}
+
 /**
- * Return a resized copy of a room. The outer edge rows/columns travel with the
- * resize (so a bordered room stays bordered and grows/shrinks its interior),
- * newly exposed cells become floor (or wall on the new border), and blocks or
- * sockets that fall outside the room or onto a wall are dropped.
+ * Return a resized copy of a room. Rooms grow and shrink from the right and
+ * bottom, and every new cell is plain floor. A room with a full wall border is
+ * the exception: its border travels with the resize so it stays closed.
+ * Blocks or sockets that fall outside the room or onto a wall are dropped.
  */
 export function resizeLevel(level, newWidth, newHeight) {
   const oldW = level.width;
   const oldH = level.height;
-  const newW = Math.max(1, Math.floor(newWidth));
-  const newH = Math.max(1, Math.floor(newHeight));
+  const newW = Math.max(MIN_ROOM_SIZE, Math.floor(newWidth));
+  const newH = Math.max(MIN_ROOM_SIZE, Math.floor(newHeight));
+  if (!hasWallBorder(level) || newW < 3 || newH < 3) return resizePlain(level, newW, newH);
 
   // Map a new coordinate to the old coordinate it inherits from, or null for a fresh cell.
   const srcCoord = (n, oldSize, newSize) => {
@@ -102,6 +115,21 @@ export function resizeLevel(level, newWidth, newHeight) {
 /**
  * Pick the lowest two-digit room id ("01", "02", ...) not already used.
  */
+function resizePlain(level, newW, newH) {
+  const tiles = Array.from({ length: newH }, (_, y) =>
+    Array.from({ length: newW }, (_, x) => (y < level.height && x < level.width ? level.tiles[y][x] : TILES.FLOOR)),
+  );
+  const keep = (items) => items.filter((it) => it.x < newW && it.y < newH && tiles[it.y][it.x] === TILES.FLOOR);
+  return {
+    ...level,
+    width: newW,
+    height: newH,
+    tiles,
+    sockets: keep(level.sockets).map((s) => ({ ...s })),
+    blocks: keep(level.blocks).map((b) => ({ ...b })),
+  };
+}
+
 export function nextFreeRoomId(rooms) {
   const used = new Set(rooms.map((r) => String(r.id)));
   for (let n = 1; ; n++) {

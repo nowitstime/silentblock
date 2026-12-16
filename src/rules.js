@@ -177,7 +177,7 @@ export function activeRuleset(library) {
  * `rulesets` is a normalized library, or null when the pack has no named rulesets.
  */
 export function splitPack(parsed) {
-  if (Array.isArray(parsed)) return { rooms: parsed, rules: null, rulesets: null };
+  if (Array.isArray(parsed)) return { rooms: parsed, rules: null, rulesets: null, chapters: null };
   if (parsed && typeof parsed === "object" && Array.isArray(parsed.rooms)) {
     const rules = parsed.rules ? normalizeRules(parsed.rules) : null;
     let rulesets = null;
@@ -187,19 +187,25 @@ export function splitPack(parsed) {
         rules ?? createDefaultRules(),
       );
     }
-    return { rooms: parsed.rooms, rules: rulesets ? activeRuleset(rulesets).rules : rules, rulesets };
+    const chapters = Array.isArray(parsed.chapters) ? parsed.chapters : null;
+    return { rooms: parsed.rooms, rules: rulesets ? activeRuleset(rulesets).rules : rules, rulesets, chapters };
   }
   return null;
 }
 
-/** The pack object the editor exports: the active rules stay at `rules` so older readers still work. */
-export function buildPack(library, rooms) {
-  return {
+/**
+ * The pack object the editor exports: the active rules stay at `rules` so older readers still work.
+ * `chapters` ({ name, start } dividers over the room list) is left out when there are none.
+ */
+export function buildPack(library, rooms, chapters = []) {
+  const pack = {
     rules: activeRuleset(library).rules,
     activeRuleset: library.active,
     rulesets: library.sets,
     rooms,
   };
+  if (chapters.length > 0) pack.chapters = chapters;
+  return pack;
 }
 
 const sym = (id, movingGlyph, targetGlyph, resultGlyph, axis = "any") => ({

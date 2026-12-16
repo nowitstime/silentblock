@@ -110,10 +110,20 @@ if (isEditorPack) {
   packIndicatorEl.innerHTML = `· Editor Pack · <a class="subtle-link" href="./index.html?theme=${encodeURIComponent(activeThemeId)}">Default Rooms</a>`;
 }
 
+const savedWallStyle = (() => {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.WALL_STYLE);
+  } catch {
+    return null;
+  }
+})();
+
 const renderer = new BoardRenderer(canvasEl, {
   themeId: activeThemeId,
   padding: 16,
   maxTileSize: 96,
+  // ?walls=edge|outside|thick, else the editor's last choice
+  wallStyle: params.get("walls") ?? savedWallStyle,
 });
 
 let roomIndex = resolveInitialRoomIndex(levels, params.get("room"));

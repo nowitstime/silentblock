@@ -41,8 +41,26 @@ const asRows = (level) =>
   level.tiles.map((row) => row.map((t) => (t === "wall" ? "#" : ".")).join(""));
 
 describe("levels.js — resizeLevel", () => {
+  it("new rooms are all floor and can be as small as 1x1", () => {
+    assert.deepEqual(asRows(createEmptyLevel(3, 2)), ["...", "..."]);
+    const tiny = createEmptyLevel(1, 1);
+    assert.deepEqual(asRows(tiny), ["."]);
+    assert.equal(validateLevel(tiny).valid, true);
+  });
+
+  it("growing an open room adds plain floor on the right and bottom", () => {
+    const room = createEmptyLevel(2, 2);
+    room.tiles[1][1] = "wall";
+    room.blocks = [{ x: 0, y: 1, box: "rounded", glyph: "dot" }];
+    const grown = resizeLevel(room, 4, 3);
+    assert.deepEqual(asRows(grown), ["....", ".#..", "...."]);
+    assert.deepEqual(grown.blocks.map((b) => [b.x, b.y]), [[0, 1]]);
+    assert.deepEqual(asRows(resizeLevel(grown, 1, 1)), ["."]);
+  });
+
   it("growing a bordered room moves the border outward instead of walling off new cells", () => {
-    const grown = resizeLevel(createEmptyLevel(5, 4), 7, 5);
+    const bordered = resizeLevel(DEFAULT_LEVELS[0], 5, 4);
+    const grown = resizeLevel(bordered, 7, 5);
     assert.deepEqual(asRows(grown), ["#######", "#.....#", "#.....#", "#.....#", "#######"]);
     assert.equal(validateLevel(grown).valid, true);
   });

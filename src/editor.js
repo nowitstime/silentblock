@@ -12,8 +12,9 @@ import { createInputController } from "./input.js";
 import {
   DEFAULT_LEVELS,
   cloneLevels,
+  MAX_ROOM_SIZE,
+  MIN_ROOM_SIZE,
   createEmptyLevel,
-  nextFreeRoomId,
   normalizeLevel,
   resizeLevel,
   validateLevel,
@@ -38,10 +39,25 @@ import {
   toStepOptions,
   validateRules,
 } from "./rules.js";
-import { BoardRenderer, setMotionScale } from "./renderer.js";
+import { BoardRenderer, DEFAULT_WALL_STYLE, WALL_STYLES, setMotionScale } from "./renderer.js";
 import { eraseAt, eraseLayerAt, pickStampAt } from "./brush.js";
 import { createBrushPanel } from "./editor-brush.js";
 import { createSolverClient } from "./solver-client.js";
+import {
+  MAX_CHAPTER_NAME,
+  addChapter,
+  canMoveRoom,
+  chapterIndexOf,
+  chapterTitle,
+  listEntries,
+  moveChapterLine,
+  moveRoom,
+  normalizeChapters,
+  renumberRooms,
+  roomNumber,
+  shiftForDelete,
+  shiftForInsert,
+} from "./chapters.js";
 
 function applyDocumentTheme(themeId) {
   const theme = getTheme(themeId);
@@ -100,12 +116,26 @@ function loadSavedRooms() {
   return valid.length > 0 ? valid : cloneLevels(DEFAULT_LEVELS);
 }
 
+/** Save the room list. Rooms are renumbered by their place in the list first. */
 function saveRooms(rooms) {
+  renumberRooms(rooms);
+  chapters = normalizeChapters(chapters, rooms.length);
   try {
     localStorage.setItem(STORAGE_KEYS.EDITOR_ROOMS, JSON.stringify(rooms));
+    localStorage.setItem(STORAGE_KEYS.EDITOR_CHAPTERS, JSON.stringify(chapters));
   } catch {
     // Ignore quota errors
   }
+}
+
+function loadSavedChapters(roomCount) {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.EDITOR_CHAPTERS);
+    if (raw) return normalizeChapters(JSON.parse(raw), roomCount);
+  } catch {
+    // Ignore corrupt localStorage
+  }
+  return [];
 }
 
 /**
@@ -198,7 +228,9 @@ const rulesetDelBtn = document.getElementById("ruleset-del-btn");
 const presetNewBtn = document.getElementById("preset-new-btn");
 const solverResultEl = document.getElementById("solver-result");
 
-const roomIdInput = document.getElementById("room-id-input");
+const roomNumberEl = document.getElementById("room-number");
+const addChapterBtn = document.getElementById("add-chapter-btn");
+const autoCheckEl = document.getElementById("auto-check");
 const roomNameInput = document.getElementById("room-name-input");
 const widthSelect = document.getElementById("room-width-select");
 const heightSelect = document.getElementById("room-height-select");
@@ -237,19 +269,20 @@ const editRedoBtn = document.getElementById("edit-redo-btn");
 function addDimensionOption(select, n, unit) {
   const opt = document.createElement("option");
   opt.value = String(n);
-  opt.textContent = `${n} ${unit}`;
+  opt.textContent = `${n} ${n === 1 ? unit.slice(0, -1) : unit}`;
   select.appendChild(opt);
 }
 
-// Populate dimension selects (3..12, matching createEmptyLevel's limits)
-for (let n = 3; n <= 12; n++) {
+// Populate dimension selects (1..12, matching createEmptyLevel's limits)
+for (let n = MIN_ROOM_SIZE; n <= MAX_ROOM_SIZE; n++) {
   addDimensionOption(widthSelect, n, "cols");
   addDimensionOption(heightSelect, n, "rows");
 }
 
 // Editor State
 let activeThemeId = applyDocumentTheme(loadInitialTheme());
-let rooms = loadSavedRooms();
+let rooms = renumberRooms(loadSavedRooms());
+let chapters = loadSavedChapters(rooms.length);
 let library = loadSavedLibrary();
 let rules = activeRuleset(library).rules;
 let selectedIndex = 0;
@@ -326,7 +359,13 @@ function renderThemePills() {
 
 function renderRoomList() {
   roomListEl.innerHTML = "";
-  rooms.forEach((room, idx) => {
+  for (const entry of listEntries(chapters, rooms.length)) {
+    if (entry.kind === "chapter") {
+      roomListEl.appendChild(renderChapterRow(entry));
+      continue;
+    }
+    const idx = entry.index;
+    const room = rooms[idx];
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `room-item${idx === selectedIndex ? " is-selected" : ""}`;
@@ -338,20 +377,97 @@ function renderRoomList() {
       setRoomSheetOpen(false);
     });
     roomListEl.appendChild(btn);
-  });
+  }
 
   renderRoomRail();
   renderCheckAll();
-  moveUpBtn.disabled = selectedIndex <= 0;
-  moveDownBtn.disabled = selectedIndex >= rooms.length - 1;
+  moveUpBtn.disabled = !canMoveRoom(chapters, selectedIndex, -1, rooms.length);
+  moveDownBtn.disabled = !canMoveRoom(chapters, selectedIndex, 1, rooms.length);
   delRoomBtn.disabled = rooms.length <= 1;
+  if (roomNumberEl) roomNumberEl.textContent = roomLocation(selectedIndex);
 }
+
+/** "Room 04 · Chapter 2 · Basics", for the selected room. */
+function roomLocation(idx) {
+  const ch = chapterIndexOf(chapters, idx);
+  return ch < 0 ? `Room ${roomNumber(idx)}` : `Room ${roomNumber(idx)} · ${chapterTitle(chapters, ch)}`;
+}
+
+// Chapter lines: a named divider in the room list. Rename in place, nudge it up/down a room, or remove it.
+function commitChapters(next) {
+  recordHistory();
+  chapters = next;
+  saveRooms(rooms);
+  renderRoomList();
+}
+
+function renderChapterRow({ index, chapter, roomCount }) {
+  const row = document.createElement("div");
+  row.className = "chapter-row";
+  const num = document.createElement("span");
+  num.className = "chapter-num";
+  num.textContent = `Ch ${index + 1}`;
+  row.title = `${chapterTitle(chapters, index)} · ${roomCount === 1 ? "1 room" : `${roomCount} rooms`}`;
+  const name = document.createElement("input");
+  name.type = "text";
+  name.className = "chapter-name";
+  name.maxLength = MAX_CHAPTER_NAME;
+  name.value = chapter.name;
+  name.placeholder = "Chapter name";
+  name.setAttribute("aria-label", `Chapter ${index + 1} name`);
+  let recorded = false;
+  name.addEventListener("input", () => {
+    if (!recorded) recordHistory();
+    recorded = true;
+    chapters[index].name = name.value;
+    saveRooms(rooms);
+    renderRoomRail();
+    if (roomNumberEl) roomNumberEl.textContent = roomLocation(selectedIndex);
+  });
+  name.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === "Escape") name.blur();
+  });
+  const count = document.createElement("span");
+  count.className = "chapter-count";
+  count.textContent = roomCount === 1 ? "1 room" : `${roomCount} rooms`;
+  const tools = document.createElement("span");
+  tools.className = "chapter-tools";
+  const tool = (label, title, fn, disabled = false) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chapter-tool";
+    b.innerHTML = label;
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    b.disabled = disabled;
+    b.addEventListener("click", fn);
+    tools.appendChild(b);
+  };
+  const up = moveChapterLine(chapters, index, -1, rooms.length);
+  const down = moveChapterLine(chapters, index, 1, rooms.length);
+  tool("&#8593;", "Move chapter line up (the room above joins this chapter)", () => up && commitChapters(up), !up);
+  tool("&#8595;", "Move chapter line down (this chapter's first room leaves it)", () => down && commitChapters(down), !down);
+  tool("&times;", "Remove chapter line (its rooms stay)", () =>
+    commitChapters(chapters.filter((_, i) => i !== index)),
+  );
+  row.append(num, name, count, tools);
+  return row;
+}
+
+addChapterBtn.addEventListener("click", () => {
+  const { chapters: next, index } = addChapter(chapters, selectedIndex, "");
+  commitChapters(next);
+  // Start naming it straight away
+  const inputs = roomListEl.querySelectorAll(".chapter-name");
+  inputs[index]?.focus();
+});
 
 // Collapsible rooms: a rail of room numbers on desktop, a room bar + sheet on phones
 const ROOMS_COLLAPSED_KEY = "silentblock.editor.roomsCollapsed";
 const roomRailListEl = document.getElementById("room-rail-list");
 const roomBarIdEl = document.getElementById("room-bar-id");
 const roomBarLabelEl = document.getElementById("room-bar-label");
+const roomBarChapterEl = document.getElementById("room-bar-chapter");
 const roomPrevBtn = document.getElementById("room-prev-btn");
 const roomNextBtn = document.getElementById("room-next-btn");
 const roomSheetBtn = document.getElementById("room-sheet-btn");
@@ -360,7 +476,17 @@ const roomsExpandBtn = document.getElementById("rooms-expand-btn");
 
 function renderRoomRail() {
   roomRailListEl.innerHTML = "";
-  rooms.forEach((room, idx) => {
+  for (const entry of listEntries(chapters, rooms.length)) {
+    if (entry.kind === "chapter") {
+      const line = document.createElement("div");
+      line.className = "rail-chapter";
+      line.title = chapterTitle(chapters, entry.index);
+      line.textContent = `C${entry.index + 1}`;
+      roomRailListEl.appendChild(line);
+      continue;
+    }
+    const idx = entry.index;
+    const room = rooms[idx];
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `rail-room${idx === selectedIndex ? " is-selected" : ""}`;
@@ -369,10 +495,12 @@ function renderRoomRail() {
     btn.setAttribute("aria-label", `Room ${room.id} ${room.name || ""}`.trim());
     btn.addEventListener("click", () => selectRoom(idx));
     roomRailListEl.appendChild(btn);
-  });
+  }
   const room = currentRoom();
+  const ch = chapterIndexOf(chapters, selectedIndex);
   roomBarIdEl.textContent = room.id;
   roomBarLabelEl.textContent = room.name || "";
+  roomBarChapterEl.textContent = ch < 0 ? "" : chapterTitle(chapters, ch);
   roomPrevBtn.disabled = selectedIndex <= 0;
   roomNextBtn.disabled = selectedIndex >= rooms.length - 1;
 }
@@ -424,7 +552,6 @@ function escapeHtml(text) {
 
 function syncFormFromRoom() {
   const room = currentRoom();
-  roomIdInput.value = room.id;
   roomNameInput.value = room.name || "";
   // Imported rooms may use sizes outside the preset range: add them so the select never shows blank
   if (![...widthSelect.options].some((o) => o.value === String(room.width))) {
@@ -443,7 +570,7 @@ let undoHistory = [];
 let redoHistory = [];
 
 function snapshotPack() {
-  return { rooms: JSON.stringify(rooms), library: JSON.stringify(library), selectedIndex };
+  return { rooms: JSON.stringify(rooms), chapters: JSON.stringify(chapters), library: JSON.stringify(library), selectedIndex };
 }
 
 function updateHistoryButtons() {
@@ -462,6 +589,7 @@ function recordHistory() {
 function restoreSnapshot(snap) {
   if (isPlaytest) exitPlaytest();
   rooms = JSON.parse(snap.rooms);
+  if (snap.chapters) chapters = normalizeChapters(JSON.parse(snap.chapters), rooms.length);
   selectedIndex = Math.min(snap.selectedIndex, rooms.length - 1);
   if (snap.library) {
     library = normalizeRulesetLibrary(JSON.parse(snap.library));
@@ -515,6 +643,7 @@ function commitRoomEdit() {
   clearCheckAll();
   renderRoomList();
   renderBoard();
+  scheduleAutoCheck();
 }
 
 /**
@@ -867,10 +996,32 @@ togglePlaytestBtn.addEventListener("click", () => togglePlaytest());
 playUndoBtn.addEventListener("click", handlePlayUndo);
 playResetBtn.addEventListener("click", handlePlayReset);
 
-toggleThinWallsBtn.addEventListener("click", () => {
-  renderer.thinOuterWalls = !renderer.thinOuterWalls;
-  toggleThinWallsBtn.classList.toggle("is-active", renderer.thinOuterWalls);
+// Wall style cycles Edge → Outside → Thick; the game reads the same setting
+const WALL_STYLE_LABELS = {
+  edge: ["Walls: Edge", "Walls on the board edge are a thin line; other walls are thick"],
+  outside: ["Walls: Outside", "Walls joined to the board edge are a thin line; only free-standing walls are thick"],
+  thick: ["Walls: Thick", "Every wall is a full tile"],
+};
+function applyWallStyle(style) {
+  renderer.wallStyle = WALL_STYLES.includes(style) ? style : DEFAULT_WALL_STYLE;
+  const [label, title] = WALL_STYLE_LABELS[renderer.wallStyle];
+  toggleThinWallsBtn.textContent = label;
+  toggleThinWallsBtn.title = `${title}. Click to switch (also used by the game).`;
   renderer.render();
+}
+try {
+  applyWallStyle(localStorage.getItem(STORAGE_KEYS.WALL_STYLE));
+} catch {
+  applyWallStyle(DEFAULT_WALL_STYLE);
+}
+toggleThinWallsBtn.addEventListener("click", () => {
+  const next = WALL_STYLES[(WALL_STYLES.indexOf(renderer.wallStyle) + 1) % WALL_STYLES.length];
+  applyWallStyle(next);
+  try {
+    localStorage.setItem(STORAGE_KEYS.WALL_STYLE, next);
+  } catch {
+    // Ignore storage errors
+  }
 });
 
 toggleCoordsBtn.addEventListener("click", () => {
@@ -883,9 +1034,11 @@ toggleCoordsBtn.addEventListener("click", () => {
 newRoomBtn.addEventListener("click", () => {
   if (isPlaytest) exitPlaytest();
   recordHistory();
-  const nextNum = nextFreeRoomId(rooms);
-  rooms.push(createEmptyLevel(5, 5, nextNum, `Room ${nextNum}`));
-  selectedIndex = rooms.length - 1;
+  // New rooms go right after the selected one, in its chapter
+  const at = selectedIndex + 1;
+  chapters = shiftForInsert(chapters, at, rooms.length);
+  rooms.splice(at, 0, createEmptyLevel(5, 5, roomNumber(at), ""));
+  selectedIndex = at;
   syncFormFromRoom();
   commitRoomEdit();
 });
@@ -894,33 +1047,31 @@ dupRoomBtn.addEventListener("click", () => {
   if (isPlaytest) exitPlaytest();
   recordHistory();
   const copy = normalizeLevel(currentRoom(), rooms.length);
-  copy.id = nextFreeRoomId(rooms);
-  copy.name = `${copy.name || "Room"} Copy`;
+  copy.name = copy.name ? `${copy.name} Copy` : "";
+  chapters = shiftForInsert(chapters, selectedIndex + 1, rooms.length);
   rooms.splice(selectedIndex + 1, 0, copy);
   selectedIndex += 1;
   syncFormFromRoom();
   commitRoomEdit();
 });
 
-moveUpBtn.addEventListener("click", () => {
-  if (selectedIndex <= 0) return;
+/** Move the selected room one step; at a chapter line it crosses into the next chapter. */
+function moveSelectedRoom(dir) {
+  const move = moveRoom(chapters, selectedIndex, dir, rooms.length);
+  if (!move) return;
   recordHistory();
-  const [item] = rooms.splice(selectedIndex, 1);
-  rooms.splice(selectedIndex - 1, 0, item);
-  selectedIndex -= 1;
+  chapters = move.chapters;
+  if (move.swapWith !== null) {
+    const [item] = rooms.splice(selectedIndex, 1);
+    rooms.splice(move.swapWith, 0, item);
+    selectedIndex = move.swapWith;
+  }
   saveRooms(rooms);
   renderRoomList();
-});
+}
 
-moveDownBtn.addEventListener("click", () => {
-  if (selectedIndex >= rooms.length - 1) return;
-  recordHistory();
-  const [item] = rooms.splice(selectedIndex, 1);
-  rooms.splice(selectedIndex + 1, 0, item);
-  selectedIndex += 1;
-  saveRooms(rooms);
-  renderRoomList();
-});
+moveUpBtn.addEventListener("click", () => moveSelectedRoom(-1));
+moveDownBtn.addEventListener("click", () => moveSelectedRoom(1));
 
 delRoomBtn.addEventListener("click", () => {
   if (rooms.length <= 1) return;
@@ -928,6 +1079,7 @@ delRoomBtn.addEventListener("click", () => {
   if (!window.confirm(`Delete room ${room.id}${room.name ? ` "${room.name}"` : ""}? (Undo with Ctrl/Cmd+Z)`)) return;
   if (isPlaytest) exitPlaytest();
   recordHistory();
+  chapters = shiftForDelete(chapters, selectedIndex);
   rooms.splice(selectedIndex, 1);
   selectedIndex = Math.min(selectedIndex, rooms.length - 1);
   syncFormFromRoom();
@@ -939,6 +1091,7 @@ resetDefaultsBtn.addEventListener("click", () => {
   if (isPlaytest) exitPlaytest();
   recordHistory();
   rooms = cloneLevels(DEFAULT_LEVELS);
+  chapters = [];
   selectedIndex = 0;
   syncFormFromRoom();
   commitRoomEdit();
@@ -947,23 +1100,14 @@ resetDefaultsBtn.addEventListener("click", () => {
 
 // Room property controls
 let textEditRecorded = false;
-for (const input of [roomIdInput, roomNameInput]) {
-  input.addEventListener("focus", () => {
-    textEditRecorded = false;
-  });
-}
+roomNameInput.addEventListener("focus", () => {
+  textEditRecorded = false;
+});
 function recordTextEditOnce() {
   if (textEditRecorded) return;
   textEditRecorded = true;
   recordHistory();
 }
-
-roomIdInput.addEventListener("input", () => {
-  recordTextEditOnce();
-  currentRoom().id = roomIdInput.value.trim() || String(selectedIndex + 1).padStart(2, "0");
-  saveRooms(rooms);
-  renderRoomList();
-});
 
 roomNameInput.addEventListener("input", () => {
   recordTextEditOnce();
@@ -1151,20 +1295,72 @@ solverCancelBtn.addEventListener("click", () => {
 
 const cloneRoom = (room) => JSON.parse(JSON.stringify(room));
 
-checkSolvableBtn.addEventListener("click", async () => {
+/** Analyze the selected room. `auto` runs are quiet when cancelled, since a newer edit replaced them. */
+async function analyzeCurrentRoom({ auto = false } = {}) {
   if (solverBusy) return;
   const room = cloneRoom(currentRoom());
   const ruleset = rules;
   cancelRequested = false;
+  autoCheckRunning = auto;
   setSolverBusy(true);
   const res = await analyzeRoom(room, ruleset, ({ statesExplored, depth }) =>
     setProgress(null, `Room ${room.id}: ${statesExplored.toLocaleString()} boards explored (depth ${depth})`),
   );
+  autoCheckRunning = false;
   setSolverBusy(false);
   renderRoomList();
   clearSolverOutput();
   renderCheckAll();
-  if (res.status === "cancelled") solverResultEl.textContent = "Analysis cancelled.";
+  if (res.status === "cancelled" && !auto) solverResultEl.textContent = "Analysis cancelled.";
+  if (autoCheckPending) scheduleAutoCheck();
+}
+
+checkSolvableBtn.addEventListener("click", () => {
+  clearTimeout(autoCheckTimer);
+  analyzeCurrentRoom();
+});
+
+// Auto-check: analyze the room on its own once editing has paused for a moment.
+// A newer edit cancels an auto-check that is still running and starts the wait again.
+const AUTO_CHECK_DELAY_MS = 700;
+const AUTO_CHECK_KEY = "silentblock.editor.autoCheck";
+let autoCheckTimer = null;
+let autoCheckRunning = false;
+let autoCheckPending = false;
+
+function scheduleAutoCheck() {
+  clearTimeout(autoCheckTimer);
+  autoCheckPending = false;
+  if (!autoCheckEl.checked || isPlaytest) return;
+  if (cachedResult(currentRoom())) return;
+  if (solverBusy) {
+    // Replace a stale auto-check; never interrupt one the user started
+    if (autoCheckRunning) {
+      cancelRequested = true;
+      solver.cancel();
+    }
+    autoCheckPending = autoCheckRunning;
+    return;
+  }
+  autoCheckTimer = setTimeout(() => {
+    if (solverBusy || isPlaytest || isDraggingPaint || cachedResult(currentRoom())) return;
+    analyzeCurrentRoom({ auto: true });
+  }, AUTO_CHECK_DELAY_MS);
+}
+
+try {
+  autoCheckEl.checked = localStorage.getItem(AUTO_CHECK_KEY) !== "0";
+} catch {
+  // Ignore storage errors
+}
+autoCheckEl.addEventListener("change", () => {
+  try {
+    localStorage.setItem(AUTO_CHECK_KEY, autoCheckEl.checked ? "1" : "0");
+  } catch {
+    // Ignore storage errors
+  }
+  if (autoCheckEl.checked) scheduleAutoCheck();
+  else clearTimeout(autoCheckTimer);
 });
 
 // Check All Rooms (optionally once per ruleset)
@@ -1211,6 +1407,7 @@ function selectRoom(idx) {
   syncFormFromRoom();
   renderRoomList();
   renderBoard();
+  scheduleAutoCheck();
 }
 
 // Watch, and step through, the shortest solution (uses playtest mode)
@@ -1293,7 +1490,7 @@ exportRoomBtn.addEventListener("click", () => {
 });
 
 exportAllBtn.addEventListener("click", () => {
-  jsonTextarea.value = JSON.stringify(buildPack(library, rooms), null, 2);
+  jsonTextarea.value = JSON.stringify(buildPack(library, rooms, chapters), null, 2);
   jsonStatusEl.textContent = `Exported pack (${plural(library.sets.length, "ruleset")} + ${rooms.length} rooms).`;
 });
 
@@ -1357,6 +1554,7 @@ importJsonBtn.addEventListener("click", () => {
     if (isPlaytest) exitPlaytest();
     recordHistory();
     rooms = normalized;
+    chapters = normalizeChapters(pack.chapters, rooms.length);
     selectedIndex = 0;
     if (pack.rulesets) {
       library = pack.rulesets;
@@ -1493,6 +1691,7 @@ function setRules(nextRules) {
   clearCheckAll();
   renderRoomList();
   if (isPlaytest) enterPlaytest();
+  scheduleAutoCheck();
 }
 
 // Named rulesets
@@ -1524,6 +1723,7 @@ function applyActiveRuleset() {
   clearCheckAll();
   renderRoomList();
   if (isPlaytest) enterPlaytest();
+  scheduleAutoCheck();
 }
 
 function switchRuleset(id) {
@@ -1882,3 +2082,4 @@ renderRoomList();
 renderBoard();
 updateHistoryButtons();
 if (loadWarning) jsonStatusEl.textContent = loadWarning;
+scheduleAutoCheck();
