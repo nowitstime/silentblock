@@ -8,11 +8,20 @@
     />
     <title>Silentblock</title>
     <script>
-      // GitHub Pages lets browsers cache files for 10 minutes. Stamp the stylesheet and the
-      // entry script with this page's publish time, so a freshly published page never runs
-      // with a stylesheet or script left over from the previous version.
-      window.SB_BUILD = Date.parse(document.lastModified) || Date.now();
-      document.write('<link rel="stylesheet" href="./src/styles.css?v=' + window.SB_BUILD + '" />');
+      // GitHub Pages lets browsers cache files for 10 minutes. Stamp the stylesheet and every
+      // module with this page's publish time (an import map rewrites each ./src/*.js import),
+      // so a freshly published page never mixes in files left over from the previous version.
+      // Keep MODULES in step with src/ (tests/cache-busting.test.js checks it).
+      (function () {
+        var v = Date.parse(document.lastModified) || Date.now();
+        var MODULES = ["brush.js", "constants.js", "editor-brush.js", "editor.js", "engine.js", "game.js", "input.js", "levels.js", "playback.js", "recipes.js", "renderer.js", "rules.js", "solver-client.js", "solver.js"];
+        var imports = {};
+        MODULES.forEach(function (m) {
+          imports["./src/" + m] = "./src/" + m + "?v=" + v;
+        });
+        document.write('<link rel="stylesheet" href="./src/styles.css?v=' + v + '" />');
+        document.write('<script type="importmap">' + JSON.stringify({ imports: imports }) + "<\/script>");
+      })();
     </script>
     <noscript><link rel="stylesheet" href="./src/styles.css" /></noscript>
   </head>
@@ -65,7 +74,7 @@
     </main>
 
     <script type="module">
-      import(`./src/game.js?v=${window.SB_BUILD}`);
+      import("./src/game.js");
     </script>
   </body>
 </html>

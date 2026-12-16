@@ -1,4 +1,6 @@
-import { analyzeLevel, solveLevel } from "./solver.js";
+// Import maps don't reach workers, so pass the page's cache-busting stamp on by hand.
+// The handler is set right away and waits for the import, so no early message is lost.
+const solverReady = import(`./solver.js${self.location.search}`);
 
 /**
  * Background solver. Runs `solveLevel` off the main thread so the editor stays responsive.
@@ -8,7 +10,8 @@ import { analyzeLevel, solveLevel } from "./solver.js";
  *        | { id, type: "error", message }
  * Cancelling is done by terminating the worker, since the search never yields.
  */
-self.onmessage = (event) => {
+self.onmessage = async (event) => {
+  const { analyzeLevel, solveLevel } = await solverReady;
   const { id, kind, level, options } = event.data;
   const run = kind === "analyze" ? analyzeLevel : solveLevel;
   try {
