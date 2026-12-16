@@ -163,6 +163,7 @@ export const STORAGE_KEYS = Object.freeze({
   EDITOR_ROOMS: "silentblock.editor.rooms.v1",
   EDITOR_RULES: "silentblock.editor.rules.v1",
   EDITOR_RULESETS: "silentblock.editor.rulesets.v1",
+  EDITOR_CHAPTERS: "silentblock.editor.chapters.v1",
   THEME: "silentblock.theme.v1",
 });
 

@@ -65,7 +65,7 @@ describe("rules.js — editable rulesets", () => {
   });
 
   it("splitPack accepts legacy room arrays and { rules, rooms } packs", () => {
-    assert.deepEqual(splitPack([{ id: "01" }]), { rooms: [{ id: "01" }], rules: null, rulesets: null });
+    assert.deepEqual(splitPack([{ id: "01" }]), { rooms: [{ id: "01" }], rules: null, rulesets: null, chapters: null });
     const pack = splitPack({ rules: { physics: { sharpSteps: 2 } }, rooms: [] });
     assert.equal(pack.rules.physics.sharpSteps, 2);
     assert.equal(splitPack({ id: "01" }), null);

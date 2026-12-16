@@ -2013,3 +2013,153 @@ body.is-playtest #editor-canvas {
     transition-duration: 1ms !important;
   }
 }
+
+/* Room numbers follow list order; chapter lines divide the list */
+.field-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.field-wide {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.room-number {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  align-self: stretch;
+  padding: 2px 0;
+}
+
+.chapter-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 2px 0 4px;
+  border-bottom: 2px solid var(--text);
+  color: var(--text);
+}
+
+.chapter-row:first-child {
+  margin-top: 0;
+}
+
+.chapter-num {
+  font: 700 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.chapter-name {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  padding: 4px 6px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chapter-name::placeholder {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.chapter-name:hover,
+.chapter-name:focus {
+  border-color: var(--panel-border);
+  outline: none;
+}
+
+.chapter-name:focus {
+  border-color: var(--text);
+}
+
+.chapter-count {
+  font: 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.chapter-tools {
+  display: flex;
+  gap: 2px;
+}
+
+.chapter-tool {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.chapter-tool:hover:not(:disabled) {
+  border-color: var(--panel-border);
+  color: var(--text);
+}
+
+.chapter-tool:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.rail-chapter {
+  width: 40px;
+  margin: 4px 0 0;
+  padding-top: 3px;
+  border-top: 2px solid var(--text);
+  font: 700 10px ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text-muted);
+  text-align: center;
+  cursor: default;
+}
+
+.room-bar-chapter {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.room-bar-chapter:empty {
+  display: none;
+}
+
+/* The desktop room column is narrow: the room count moves into the tooltip */
+@media (min-width: 961px) {
+  .chapter-count {
+    display: none;
+  }
+
+  .chapter-tool {
+    width: 22px;
+  }
+}
+
+@media (max-width: 960px) {
+  .chapter-tool {
+    width: 34px;
+    height: 34px;
+  }
+
+  .chapter-name {
+    font-size: 15px;
+  }
+}
