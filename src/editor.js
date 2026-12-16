@@ -12,6 +12,8 @@ import { createInputController } from "./input.js";
 import {
   DEFAULT_LEVELS,
   cloneLevels,
+  MAX_ROOM_SIZE,
+  MIN_ROOM_SIZE,
   createEmptyLevel,
   normalizeLevel,
   resizeLevel,
@@ -37,7 +39,7 @@ import {
   toStepOptions,
   validateRules,
 } from "./rules.js";
-import { BoardRenderer, setMotionScale } from "./renderer.js";
+import { BoardRenderer, DEFAULT_WALL_STYLE, WALL_STYLES, setMotionScale } from "./renderer.js";
 import { eraseAt, eraseLayerAt, pickStampAt } from "./brush.js";
 import { createBrushPanel } from "./editor-brush.js";
 import { createSolverClient } from "./solver-client.js";
@@ -267,12 +269,12 @@ const editRedoBtn = document.getElementById("edit-redo-btn");
 function addDimensionOption(select, n, unit) {
   const opt = document.createElement("option");
   opt.value = String(n);
-  opt.textContent = `${n} ${unit}`;
+  opt.textContent = `${n} ${n === 1 ? unit.slice(0, -1) : unit}`;
   select.appendChild(opt);
 }
 
-// Populate dimension selects (3..12, matching createEmptyLevel's limits)
-for (let n = 3; n <= 12; n++) {
+// Populate dimension selects (1..12, matching createEmptyLevel's limits)
+for (let n = MIN_ROOM_SIZE; n <= MAX_ROOM_SIZE; n++) {
   addDimensionOption(widthSelect, n, "cols");
   addDimensionOption(heightSelect, n, "rows");
 }
@@ -994,10 +996,32 @@ togglePlaytestBtn.addEventListener("click", () => togglePlaytest());
 playUndoBtn.addEventListener("click", handlePlayUndo);
 playResetBtn.addEventListener("click", handlePlayReset);
 
-toggleThinWallsBtn.addEventListener("click", () => {
-  renderer.thinOuterWalls = !renderer.thinOuterWalls;
-  toggleThinWallsBtn.classList.toggle("is-active", renderer.thinOuterWalls);
+// Wall style cycles Edge → Outside → Thick; the game reads the same setting
+const WALL_STYLE_LABELS = {
+  edge: ["Walls: Edge", "Walls on the board edge are a thin line; other walls are thick"],
+  outside: ["Walls: Outside", "Walls joined to the board edge are a thin line; only free-standing walls are thick"],
+  thick: ["Walls: Thick", "Every wall is a full tile"],
+};
+function applyWallStyle(style) {
+  renderer.wallStyle = WALL_STYLES.includes(style) ? style : DEFAULT_WALL_STYLE;
+  const [label, title] = WALL_STYLE_LABELS[renderer.wallStyle];
+  toggleThinWallsBtn.textContent = label;
+  toggleThinWallsBtn.title = `${title}. Click to switch (also used by the game).`;
   renderer.render();
+}
+try {
+  applyWallStyle(localStorage.getItem(STORAGE_KEYS.WALL_STYLE));
+} catch {
+  applyWallStyle(DEFAULT_WALL_STYLE);
+}
+toggleThinWallsBtn.addEventListener("click", () => {
+  const next = WALL_STYLES[(WALL_STYLES.indexOf(renderer.wallStyle) + 1) % WALL_STYLES.length];
+  applyWallStyle(next);
+  try {
+    localStorage.setItem(STORAGE_KEYS.WALL_STYLE, next);
+  } catch {
+    // Ignore storage errors
+  }
 });
 
 toggleCoordsBtn.addEventListener("click", () => {

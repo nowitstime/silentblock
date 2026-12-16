@@ -178,6 +178,47 @@ export function isOuterWall(tiles, x, y) {
   return x === 0 || y === 0 || x === width - 1 || y === height - 1;
 }
 
+/**
+ * How walls are drawn:
+ * - "edge": walls on the board's edge row/column become a thin line; all others stay thick.
+ * - "outside": every wall joined to the board edge through other walls is outside the
+ *   room and becomes a thin line; only walls standing free inside the room stay thick.
+ * - "thick": every wall is a full tile.
+ */
+export const WALL_STYLES = Object.freeze(["edge", "outside", "thick"]);
+export const DEFAULT_WALL_STYLE = "edge";
+
+/**
+ * A grid of booleans marking the walls drawn as "outside" (thin) for a wall style.
+ */
+export function outerWallMask(tiles, style = DEFAULT_WALL_STYLE) {
+  const height = tiles.length;
+  const width = tiles[0]?.length ?? 0;
+  const mask = Array.from({ length: height }, () => Array(width).fill(false));
+  if (style === "thick") return mask;
+  const queue = [];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (isOuterWall(tiles, x, y)) {
+        mask[y][x] = true;
+        queue.push([x, y]);
+      }
+    }
+  }
+  if (style !== "outside") return mask;
+  // Flood through walls that touch, edge-to-edge, a wall already outside
+  while (queue.length > 0) {
+    const [x, y] = queue.pop();
+    for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+      if (mask[ny][nx] || tiles[ny][nx] !== TILES.WALL) continue;
+      mask[ny][nx] = true;
+      queue.push([nx, ny]);
+    }
+  }
+  return mask;
+}
+
 function drawGlyphSolid(ctx, glyph, cx, cy, blockSize, color) {
   ctx.save();
   ctx.fillStyle = color;
@@ -421,7 +462,7 @@ export class BoardRenderer {
     this.padding = options.padding ?? 14;
     this.maxTileSize = options.maxTileSize ?? 92;
     this.showCoords = options.showCoords ?? false;
-    this.thinOuterWalls = options.thinOuterWalls ?? true;
+    this.wallStyle = WALL_STYLES.includes(options.wallStyle) ? options.wallStyle : DEFAULT_WALL_STYLE;
     // Editor aid: faintly show outer wall tiles in thin mode so they stay paintable.
     this.ghostOuterWalls = options.ghostOuterWalls ?? false;
 
@@ -736,8 +777,9 @@ export class BoardRenderer {
       ctx.translate(-bcx, -bcy);
     }
 
-    const thin = this.thinOuterWalls;
-    const outer = (x, y) => thin && isOuterWall(tiles, x, y);
+    const thin = this.wallStyle !== "thick";
+    const outerMask = outerWallMask(tiles, this.wallStyle);
+    const outer = (x, y) => outerMask[y][x];
 
     // Subtle board outer frame (thin mode lets the page show through the outer ring)
     if (!thin) {
@@ -816,7 +858,7 @@ export class BoardRenderer {
     if (thin) {
       const lw = Math.max(2, Math.round(tileSize * 0.045));
       const isOpenEdge = (nx, ny) =>
-        nx < 0 || ny < 0 || nx >= width || ny >= height || isOuterWall(tiles, nx, ny);
+        nx < 0 || ny < 0 || nx >= width || ny >= height || outerMask[ny][nx];
       const bands = new Path2D();
       const floorArea = new Path2D();
       floorArea.rect(originX - tileSize, originY - tileSize, boardW + tileSize * 2, boardH + tileSize * 2);

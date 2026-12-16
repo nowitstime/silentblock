@@ -148,6 +148,21 @@ describe("counting preset and thin-wall helper", () => {
     assert.equal(step(state, "right", toStepOptions(rules)).state.blocks[0].glyph, GLYPHS.DOT3);
   });
 
+  it("outerWallMask: edge, outside (joined to the edge) and thick styles", async () => {
+    const { outerWallMask } = await import("../src/renderer.js");
+    const tiles = ["#####", "#.#.#", "#...#", "#.#.#", "#####"].map((r) =>
+      Array.from(r, (c) => (c === "#" ? "wall" : "floor")),
+    );
+    tiles[2][2] = "wall"; // free-standing? no: (2,1) and (2,3) join it to the edge
+    const rows = (m) => m.map((r) => r.map((v) => (v ? "o" : ".")).join(""));
+    assert.deepEqual(rows(outerWallMask(tiles, "edge")), ["ooooo", "o...o", "o...o", "o...o", "ooooo"]);
+    assert.deepEqual(rows(outerWallMask(tiles, "outside")), ["ooooo", "o.o.o", "o.o.o", "o.o.o", "ooooo"]);
+    tiles[1][2] = "floor";
+    tiles[3][2] = "floor";
+    assert.equal(outerWallMask(tiles, "outside")[2][2], false); // now free-standing
+    assert.ok(outerWallMask(tiles, "thick").every((r) => r.every((v) => !v)));
+  });
+
   it("isOuterWall only marks walls on the board edge", async () => {
     const { isOuterWall } = await import("../src/renderer.js");
     const tiles = makeLevel(["#####", "#.#.#", "#####"], []).tiles;
