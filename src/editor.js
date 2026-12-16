@@ -862,10 +862,7 @@ createInputController({
 });
 
 // Button wiring
-togglePlaytestBtn.addEventListener("click", () => {
-  if (isPlaytest) exitPlaytest();
-  else enterPlaytest();
-});
+togglePlaytestBtn.addEventListener("click", () => togglePlaytest());
 
 playUndoBtn.addEventListener("click", handlePlayUndo);
 playResetBtn.addEventListener("click", handlePlayReset);
@@ -1844,16 +1841,33 @@ function renderCheckAll() {
   checkAllResultEl.appendChild(list);
 }
 
-// Playtest toggle shortcut (brush shortcuts live in editor-brush.js)
+// Playtest toggle shortcuts: Space (works even with a button focused), P and Enter.
+// Brush shortcuts live in editor-brush.js.
+function togglePlaytest() {
+  if (isPlaytest) exitPlaytest();
+  else enterPlaytest();
+}
+
 window.addEventListener("keydown", (e) => {
-  const target = e.target;
-  if (target instanceof HTMLElement && target.closest("input, textarea, select, button")) return;
+  const target = e.target instanceof HTMLElement ? e.target : null;
+  if (target?.closest("input, textarea, select, [contenteditable]")) return;
   if (e.ctrlKey || e.metaKey || e.altKey || isRulesOpen()) return;
+
+  if (e.code === "Space" || e.key === " ") {
+    // Swallow Space so it neither scrolls nor "clicks" whichever button has focus;
+    // a held Space toggles once, not on every auto-repeat.
+    e.preventDefault();
+    if (e.repeat) return;
+    if (target?.closest("button, a, summary")) target.blur();
+    togglePlaytest();
+    return;
+  }
+
+  if (target?.closest("button")) return;
   const key = e.key.toLowerCase();
   if (key === "p" || key === "enter") {
     e.preventDefault();
-    if (isPlaytest) exitPlaytest();
-    else enterPlaytest();
+    togglePlaytest();
   }
 });
 
