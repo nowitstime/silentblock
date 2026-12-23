@@ -11,7 +11,7 @@
       // Keep MODULES in step with src/ (tests/cache-busting.test.js checks it).
       (function () {
         var v = Date.parse(document.lastModified) || Date.now();
-        var MODULES = ["brush.js", "chapters.js", "constants.js", "editor-brush.js", "editor.js", "engine.js", "game.js", "input.js", "levels.js", "playback.js", "recipes.js", "renderer.js", "rules.js", "solver-client.js", "solver.js"];
+        var MODULES = ["brush.js", "chapters.js", "constants.js", "editor-brush.js", "editor.js", "engine.js", "game.js", "input.js", "levels.js", "packs.js", "playback.js", "recipes.js", "renderer.js", "rules.js", "solver-client.js", "solver.js", "starter-packs.js"];
         var imports = {};
         MODULES.forEach(function (m) {
           imports["./src/" + m] = "./src/" + m + "?v=" + v;
@@ -31,7 +31,7 @@
       <div class="editor-topbar-controls">
         <div id="theme-pills" class="theme-pills" role="group" aria-label="Color theme presets"></div>
         <button id="open-rules-btn" class="btn" type="button" title="Edit merge recipes and physics">Rules · <span id="rules-btn-name">Main</span></button>
-        <button id="open-pack-btn" class="btn" type="button" title="Import, export or reset the whole pack">Pack</button>
+        <button id="open-pack-btn" class="btn" type="button" title="Save, open and swap packs; import and export">Pack · <span id="pack-btn-name"></span></button>
         <button id="toggle-playtest-btn" class="btn btn-primary" type="button" title="Switch between editing and playtesting (Space)">Playtest</button>
         <a id="play-pack-link" class="btn" href="./index.html?pack=editor">Open in Game</a>
       </div>
@@ -268,32 +268,56 @@
     <!-- Pack popup: JSON import / export and reset -->
     <dialog id="pack-dialog" class="rules-dialog pack-dialog" aria-labelledby="pack-dialog-title">
       <div class="rules-dialog-head">
-        <h2 id="pack-dialog-title">Pack</h2>
-        <span class="rules-dialog-sub">Every room plus your rules, as JSON</span>
+        <h2 id="pack-dialog-title">Packs</h2>
+        <span class="rules-dialog-sub">A pack is a set of rooms plus the rules they play with</span>
         <button class="btn btn-sm" type="button" data-close-dialog>Done</button>
       </div>
       <div class="pack-dialog-body">
-        <div class="btn-row">
-          <button id="export-all-btn" class="btn btn-sm" type="button">Export Pack</button>
-          <button id="export-room-btn" class="btn btn-sm" type="button">Export This Room</button>
-        </div>
-        <textarea
-          id="json-textarea"
-          class="json-area"
-          aria-label="Pack JSON"
-          placeholder="Paste a single room, an array of rooms, or a full pack { rules, rooms } to import..."
-        ></textarea>
-        <div class="btn-row">
-          <button id="copy-json-btn" class="btn btn-sm" type="button">Copy JSON</button>
-          <button id="import-json-btn" class="btn btn-sm btn-primary" type="button">Import JSON</button>
-        </div>
-        <div id="json-status" class="status-msg" aria-live="polite"></div>
-        <div class="tool-hint">
-          "Export Pack" includes your rules and every room. Importing a pack replaces both.
-          Edits save by themselves in this browser.
-        </div>
+        <section class="pack-current">
+          <label class="panel-label" for="pack-name-input">Open now</label>
+          <input id="pack-name-input" type="text" maxlength="40" />
+          <div id="pack-current-meta" class="pack-meta"></div>
+          <div class="btn-row">
+            <button id="pack-copy-btn" class="btn btn-sm btn-primary" type="button" title="Keep this version and carry on in a copy">Save a Copy</button>
+            <button id="pack-new-btn" class="btn btn-sm" type="button" title="Start a pack with one empty room and these rules">+ New Pack</button>
+          </div>
+        </section>
+        <div id="pack-status" class="status-msg" aria-live="polite"></div>
+
+        <section id="pack-saved-section">
+          <div class="panel-label">Saved Packs</div>
+          <div id="pack-saved-list" class="pack-list"></div>
+        </section>
+
+        <section>
+          <div class="panel-label">Starter Packs</div>
+          <div id="pack-starter-list" class="pack-list"></div>
+          <div class="tool-hint">
+            "Use Rules" and "Add Rooms" bring just that part into the pack you have open. Undo takes it back out.
+          </div>
+        </section>
+
+        <details id="pack-json" class="pack-json">
+          <summary>Import / export as JSON</summary>
+          <div class="btn-row">
+            <button id="export-all-btn" class="btn btn-sm" type="button">Export Pack</button>
+            <button id="export-room-btn" class="btn btn-sm" type="button">Export This Room</button>
+          </div>
+          <textarea
+            id="json-textarea"
+            class="json-area"
+            aria-label="Pack JSON"
+            placeholder="Paste a single room, an array of rooms, or a full pack { rules, rooms } to import..."
+          ></textarea>
+          <div class="btn-row">
+            <button id="copy-json-btn" class="btn btn-sm" type="button">Copy JSON</button>
+            <button id="import-new-btn" class="btn btn-sm btn-primary" type="button">Import as New Pack</button>
+            <button id="import-json-btn" class="btn btn-sm" type="button" title="Replace the open pack's rooms and rules, or this room if you pasted a single room">Import Over This One</button>
+          </div>
+          <div id="json-status" class="status-msg" aria-live="polite"></div>
+        </details>
         <div class="pack-reset">
-          <button id="reset-defaults-btn" class="btn btn-sm" type="button">Reset to Default Rooms</button>
+          <button id="reset-defaults-btn" class="btn btn-sm" type="button">Reset This Pack to Default Rooms</button>
         </div>
       </div>
     </dialog>

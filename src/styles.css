@@ -2246,6 +2246,104 @@ body.is-playtest #editor-canvas {
   min-height: min(38vh, 340px);
 }
 
+.pack-dialog-body section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pack-dialog-body section[hidden] {
+  display: none;
+}
+
+#pack-status.is-error {
+  color: #e5484d;
+}
+
+.save-failed #open-pack-btn {
+  border-color: #e5484d;
+}
+
+.pack-dialog-body section + section {
+  margin-top: 8px;
+}
+
+.pack-current input {
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  padding: 8px 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: var(--page-bg);
+  color: var(--text);
+}
+
+.pack-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.pack-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+}
+
+.pack-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 10px;
+}
+
+.pack-row + .pack-row {
+  border-top: 1px solid var(--panel-border);
+}
+
+.pack-row-text {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.pack-row-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pack-row-tools {
+  display: flex;
+  gap: 6px;
+}
+
+.pack-json summary {
+  cursor: pointer;
+  padding: 6px 0;
+  font-weight: 600;
+}
+
+.pack-json[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pack-json .btn-row,
+.pack-json .json-area {
+  margin-top: 8px;
+}
+
+#pack-btn-name {
+  display: inline-block;
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
 .pack-reset {
   padding-top: 12px;
   border-top: 1px solid var(--panel-border);

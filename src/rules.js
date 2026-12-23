@@ -1,4 +1,4 @@
-import { DIRECTIONS, GLYPHS, VALID_BOXES, VALID_GLYPHS } from "./constants.js";
+import { BOXES, DIRECTIONS, GLYPHS, VALID_BOXES, VALID_GLYPHS } from "./constants.js";
 import { DEFAULT_RECIPES } from "./recipes.js";
 
 /**
@@ -217,6 +217,20 @@ const sym = (id, movingGlyph, targetGlyph, resultGlyph, axis = "any") => ({
   symmetric: true,
 });
 
+/** A recipe that needs more than an axis, e.g. a box requirement or a fixed result box. */
+const withFields = (recipe, fields) => ({ ...recipe, ...fields });
+
+const PAIR_H = sym("dot-dot-horizontal", GLYPHS.DOT, GLYPHS.DOT, GLYPHS.DOT2H, "horizontal");
+const PAIR_V = sym("dot-dot-vertical", GLYPHS.DOT, GLYPHS.DOT, GLYPHS.DOT2V, "vertical");
+const LINE_CROSS = sym("hline-vline-cross", GLYPHS.HLINE, GLYPHS.VLINE, GLYPHS.CROSS);
+
+/** Presets that keep the two dot-pair recipes and add one idea on top. */
+const pairPreset = (label, extraRecipes) =>
+  Object.freeze({
+    label,
+    rules: { recipes: [PAIR_H, PAIR_V, ...extraRecipes, LINE_CROSS], physics: DEFAULT_PHYSICS },
+  });
+
 /**
  * Starting points for rule experiments, loadable from the editor's Rules tab.
  */
@@ -256,4 +270,41 @@ export const RULE_PRESETS = Object.freeze({
       physics: DEFAULT_PHYSICS,
     },
   }),
+  // Two dots join along the swipe: side by side or stacked. Nothing else.
+  pairs: pairPreset("Pairs", []),
+  // A sharp dot that steps into a dot swallows it and stays one dot.
+  eater: pairPreset("Eater", [
+    withFields(sym("sharp-eats-dot", GLYPHS.DOT, GLYPHS.DOT, GLYPHS.DOT), {
+      movingBox: BOXES.SHARP,
+      symmetric: false,
+    }),
+  ]),
+  // A third dot collapses a pair back to a single dot.
+  burst: pairPreset("Burst", [
+    sym("pair-h-burst", GLYPHS.DOT2H, GLYPHS.DOT, GLYPHS.DOT),
+    sym("pair-v-burst", GLYPHS.DOT2V, GLYPHS.DOT, GLYPHS.DOT),
+  ]),
+  // A dot meeting a pair from the side turns the pair to match the swipe.
+  pivot: pairPreset("Pivot", [
+    sym("pivot-to-vertical", GLYPHS.DOT2H, GLYPHS.DOT, GLYPHS.DOT2V, "vertical"),
+    sym("pivot-to-horizontal", GLYPHS.DOT2V, GLYPHS.DOT, GLYPHS.DOT2H, "horizontal"),
+  ]),
+  // Everything that merges becomes sharp, so finished pieces step instead of slide.
+  settle: Object.freeze({
+    label: "Settle",
+    rules: {
+      recipes: [PAIR_H, PAIR_V, LINE_CROSS].map((r) => withFields(r, { resultBox: BOXES.SHARP })),
+      physics: DEFAULT_PHYSICS,
+    },
+  }),
+  // Lines absorb dots along their own axis and stay lines.
+  sweep: pairPreset("Sweep", [
+    sym("hline-sweeps", GLYPHS.HLINE, GLYPHS.DOT, GLYPHS.HLINE, "horizontal"),
+    sym("vline-sweeps", GLYPHS.VLINE, GLYPHS.DOT, GLYPHS.VLINE, "vertical"),
+  ]),
+  // A third dot in a row makes a line, and crossing lines make a cross.
+  weave: pairPreset("Weave", [
+    sym("row-to-line", GLYPHS.DOT2H, GLYPHS.DOT, GLYPHS.HLINE, "horizontal"),
+    sym("column-to-line", GLYPHS.DOT2V, GLYPHS.DOT, GLYPHS.VLINE, "vertical"),
+  ]),
 });

@@ -1,0 +1,136 @@
+/**
+ * Saved packs: several named rooms-plus-rules experiments kept side by side in
+ * the browser, one of them open in the editor at a time.
+ *
+ * - PACKS_KEY holds the index: `{ active, packs: [{ id, name }] }`.
+ * - Each pack's content (the `buildPack` object) has its own key, so saving an
+ *   edit rewrites one pack and never touches the others.
+ *
+ * `storage` is anything with localStorage's getItem / setItem / removeItem.
+ */
+export const PACKS_KEY = "silentblock.editor.packs.v1";
+export const MAX_PACK_NAME = 40;
+export const FIRST_PACK_NAME = "My pack";
+
+export function packKey(id) {
+  return `silentblock.editor.pack.${id}`;
+}
+
+function cleanName(name) {
+  return String(name ?? "").trim().slice(0, MAX_PACK_NAME).trim();
+}
+
+/** A name like "Pivot" (or "Pivot 2", ...) that no entry in `packs` uses yet. */
+export function uniquePackName(packs, name) {
+  const base = cleanName(name) || "Pack";
+  const taken = new Set(packs.map((p) => p.name));
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) {
+    const suffix = ` ${n}`;
+    const candidate = base.slice(0, MAX_PACK_NAME - suffix.length) + suffix;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
+function normalizeIndex(raw) {
+  const packs = [];
+  for (const entry of Array.isArray(raw?.packs) ? raw.packs : []) {
+    if (typeof entry?.id !== "string" || !entry.id || packs.some((p) => p.id === entry.id)) continue;
+    packs.push({ id: entry.id, name: uniquePackName(packs, entry.name) });
+  }
+  return { active: packs.some((p) => p.id === raw?.active) ? raw.active : (packs[0]?.id ?? null), packs };
+}
+
+export function createPackStore(storage) {
+  function readJson(key) {
+    try {
+      return JSON.parse(storage.getItem(key));
+    } catch {
+      return null;
+    }
+  }
+
+  function write(key, value) {
+    try {
+      storage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch {
+      return false; // storage is full or blocked
+    }
+  }
+
+  // Read fresh each time: another editor tab may have added or removed packs.
+  const readIndex = () => normalizeIndex(readJson(PACKS_KEY));
+
+  // The open pack belongs to this tab. The stored value only says what to open next time.
+  let activeId = readIndex().active;
+
+  function freeId(packs) {
+    const taken = new Set(packs.map((p) => p.id));
+    let n = packs.length + 1;
+    while (taken.has(`p${n}`) || readJson(packKey(`p${n}`)) !== null) n++;
+    return `p${n}`;
+  }
+
+  return {
+    get activeId() {
+      return activeId;
+    },
+
+    list: () => readIndex().packs,
+
+    /** A pack's saved content, or null when it is missing or unreadable. */
+    read(id) {
+      const pack = readJson(packKey(id));
+      return pack && Array.isArray(pack.rooms) && pack.rooms.length > 0 ? pack : null;
+    },
+
+    /** Save the open pack's content. Returns false when storage refuses. */
+    saveActive(pack) {
+      return activeId !== null && write(packKey(activeId), pack);
+    },
+
+    /** Save `pack` under a free version of `name`. Returns its entry, or null when storage refuses. */
+    add(name, pack) {
+      const index = readIndex();
+      const entry = { id: freeId(index.packs), name: uniquePackName(index.packs, name) };
+      if (!write(packKey(entry.id), pack)) return null;
+      index.packs.push(entry);
+      if (!write(PACKS_KEY, index)) {
+        storage.removeItem(packKey(entry.id));
+        return null;
+      }
+      return entry;
+    },
+
+    /** Make a saved pack the open one. */
+    setActive(id) {
+      const index = readIndex();
+      if (!index.packs.some((p) => p.id === id)) return false;
+      activeId = id;
+      write(PACKS_KEY, { ...index, active: id });
+      return true;
+    },
+
+    /** Returns the name the pack ended up with. */
+    rename(id, name) {
+      const index = readIndex();
+      const entry = index.packs.find((p) => p.id === id);
+      if (!entry) return "";
+      if (cleanName(name)) {
+        entry.name = uniquePackName(index.packs.filter((p) => p !== entry), name);
+        write(PACKS_KEY, index);
+      }
+      return entry.name;
+    },
+
+    /** Delete a pack that is not open. */
+    remove(id) {
+      if (id === activeId) return false;
+      const index = readIndex();
+      if (!write(PACKS_KEY, { ...index, packs: index.packs.filter((p) => p.id !== id) })) return false;
+      storage.removeItem(packKey(id));
+      return true;
+    },
+  };
+}
