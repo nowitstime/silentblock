@@ -311,11 +311,12 @@ function expandRoom({ rows, sockets, blocks }, name, index) {
   };
 }
 
-/** `[{ name, about, pack }]`, with `pack` in the same shape the editor saves. */
+/** `[{ id, name, about, pack }]`, with `pack` in the same shape the editor saves. */
 export const STARTER_PACKS = STARTERS.map(({ preset, about, rooms }) => {
   const { label, rules } = RULE_PRESETS[preset];
   const library = { active: preset, sets: [{ id: preset, name: label, rules: normalizeRules(rules) }] };
   return {
+    id: preset,
     name: label,
     about,
     pack: buildPack(

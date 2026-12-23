@@ -2,7 +2,8 @@
  * Saved packs: several named rooms-plus-rules experiments kept side by side in
  * the browser, one of them open in the editor at a time.
  *
- * - PACKS_KEY holds the index: `{ active, packs: [{ id, name }] }`.
+ * - PACKS_KEY holds the index: `{ active, starter, packs: [{ id, name }] }`.
+ *   `starter` is set while an unchanged starter pack is open; nothing of it is saved.
  * - Each pack's content (the `buildPack` object) has its own key, so saving an
  *   edit rewrites one pack and never touches the others.
  *
@@ -38,7 +39,9 @@ function normalizeIndex(raw) {
     if (typeof entry?.id !== "string" || !entry.id || packs.some((p) => p.id === entry.id)) continue;
     packs.push({ id: entry.id, name: uniquePackName(packs, entry.name) });
   }
-  return { active: packs.some((p) => p.id === raw?.active) ? raw.active : (packs[0]?.id ?? null), packs };
+  const active = packs.some((p) => p.id === raw?.active) ? raw.active : (packs[0]?.id ?? null);
+  const starter = typeof raw?.starter === "string" ? raw.starter : null;
+  return { active, starter, packs };
 }
 
 export function createPackStore(storage) {
@@ -63,7 +66,9 @@ export function createPackStore(storage) {
   const readIndex = () => normalizeIndex(readJson(PACKS_KEY));
 
   // The open pack belongs to this tab. The stored value only says what to open next time.
-  let activeId = readIndex().active;
+  const opened = readIndex();
+  let starterId = opened.starter;
+  let activeId = starterId === null ? opened.active : null;
 
   function freeId(packs) {
     const taken = new Set(packs.map((p) => p.id));
@@ -73,8 +78,14 @@ export function createPackStore(storage) {
   }
 
   return {
+    /** The open saved pack, or null while a starter is open (or nothing is saved yet). */
     get activeId() {
       return activeId;
+    },
+
+    /** The starter pack that is open and unchanged, or null. */
+    get starterId() {
+      return starterId;
     },
 
     list: () => readIndex().packs,
@@ -108,8 +119,16 @@ export function createPackStore(storage) {
       const index = readIndex();
       if (!index.packs.some((p) => p.id === id)) return false;
       activeId = id;
-      write(PACKS_KEY, { ...index, active: id });
+      starterId = null;
+      write(PACKS_KEY, { ...index, active: id, starter: null });
       return true;
+    },
+
+    /** Open a starter pack without saving it. The caller adds it as a pack once it changes. */
+    setStarter(id) {
+      activeId = null;
+      starterId = id;
+      write(PACKS_KEY, { ...readIndex(), starter: id });
     },
 
     /** Returns the name the pack ended up with. */

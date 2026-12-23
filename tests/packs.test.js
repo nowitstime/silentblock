@@ -89,6 +89,22 @@ describe("saved packs", () => {
     assert.equal(store.list().length, 1);
   });
 
+  it("opens a starter without saving it, and remembers it for next time", () => {
+    const storage = fakeStorage();
+    const store = createPackStore(storage);
+    const a = store.add("A", pack("a"));
+    store.setActive(a.id);
+    store.setStarter("pivot");
+    assert.equal(store.saveActive(pack("starter content")), false);
+    assert.equal(store.read(a.id).rooms[0].name, "a");
+    assert.equal(store.list().length, 1);
+    const reopened = createPackStore(storage);
+    assert.deepEqual([reopened.starterId, reopened.activeId], ["pivot", null]);
+    reopened.setActive(a.id);
+    assert.deepEqual([reopened.starterId, reopened.activeId], [null, a.id]);
+    assert.equal(createPackStore(storage).starterId, null);
+  });
+
   it("survives a corrupt index", () => {
     const storage = fakeStorage();
     storage.setItem(PACKS_KEY, "{nope");
