@@ -304,7 +304,7 @@ let solutionDivergeAt = Infinity;
 const renderer = new BoardRenderer(canvasEl, {
   themeId: activeThemeId,
   padding: 18,
-  maxTileSize: 88,
+  maxTileSize: 120,
   showCoords: false,
   ghostOuterWalls: true,
 });
@@ -312,7 +312,7 @@ const renderer = new BoardRenderer(canvasEl, {
 // Brush: tools, options, recent brushes and their shortcuts live in editor-brush.js
 const brushPanel = createBrushPanel({
   getThemeId: () => activeThemeId,
-  isEnabled: () => !isPlaytest && !isRulesOpen(),
+  isEnabled: () => !isPlaytest && !isDialogOpen(),
   onChange: () => {
     renderer.setHoverPreview(brushPanel.stamp());
     canvasEl.dataset.tool = brushPanel.brush.tool;
@@ -505,11 +505,25 @@ function renderRoomRail() {
   roomNextBtn.disabled = selectedIndex >= rooms.length - 1;
 }
 
-function setRoomsCollapsed(collapsed) {
-  document.body.classList.toggle("rooms-collapsed", collapsed);
-  roomsCollapseBtn.setAttribute("aria-expanded", String(!collapsed));
+const SOLVER_COLLAPSED_KEY = "silentblock.editor.solverCollapsed";
+const solverCollapseBtn = document.getElementById("solver-collapse-btn");
+const solverExpandBtn = document.getElementById("solver-expand-btn");
+const solverRailStatsEl = document.getElementById("solver-rail-stats");
+
+// The two side panels fold to thin rails on desktop (phones ignore these classes).
+const SIDE_PANELS = {
+  rooms: { className: "rooms-collapsed", key: ROOMS_COLLAPSED_KEY, button: roomsCollapseBtn },
+  solver: { className: "solver-collapsed", key: SOLVER_COLLAPSED_KEY, button: solverCollapseBtn },
+};
+
+const isCollapsed = (name) => document.body.classList.contains(SIDE_PANELS[name].className);
+
+function setCollapsed(name, collapsed) {
+  const { className, key, button } = SIDE_PANELS[name];
+  document.body.classList.toggle(className, collapsed);
+  button.setAttribute("aria-expanded", String(!collapsed));
   try {
-    localStorage.setItem(ROOMS_COLLAPSED_KEY, collapsed ? "1" : "0");
+    localStorage.setItem(key, collapsed ? "1" : "0");
   } catch {
     // Ignore storage errors
   }
@@ -527,9 +541,18 @@ function setRoomSheetOpen(open) {
 
 roomsCollapseBtn.addEventListener("click", () => {
   if (window.matchMedia("(max-width: 960px)").matches) setRoomSheetOpen(false);
-  else setRoomsCollapsed(true);
+  else setCollapsed("rooms", true);
 });
-roomsExpandBtn.addEventListener("click", () => setRoomsCollapsed(false));
+roomsExpandBtn.addEventListener("click", () => setCollapsed("rooms", false));
+solverCollapseBtn.addEventListener("click", () => setCollapsed("solver", true));
+solverExpandBtn.addEventListener("click", () => setCollapsed("solver", false));
+
+/** Hide both side panels, or bring both back once both are hidden. */
+function toggleSidePanels() {
+  const hide = !(isCollapsed("rooms") && isCollapsed("solver"));
+  setCollapsed("rooms", hide);
+  setCollapsed("solver", hide);
+}
 document.getElementById("rail-new-room-btn").addEventListener("click", () => newRoomBtn.click());
 roomPrevBtn.addEventListener("click", () => selectedIndex > 0 && selectRoom(selectedIndex - 1));
 roomNextBtn.addEventListener("click", () => selectedIndex < rooms.length - 1 && selectRoom(selectedIndex + 1));
@@ -541,7 +564,11 @@ roomsBackdrop.className = "rooms-backdrop";
 roomsBackdrop.addEventListener("click", () => setRoomSheetOpen(false));
 document.body.appendChild(roomsBackdrop);
 try {
-  if (localStorage.getItem(ROOMS_COLLAPSED_KEY) === "1") document.body.classList.add("rooms-collapsed");
+  for (const { className, key, button } of Object.values(SIDE_PANELS)) {
+    if (localStorage.getItem(key) !== "1") continue;
+    document.body.classList.add(className);
+    button.setAttribute("aria-expanded", "false");
+  }
 } catch {
   // Ignore storage errors
 }
@@ -658,7 +685,9 @@ function clearSolverOutput() {
   if (!result) {
     solverResultEl.textContent = '"Analyze Room" finds the shortest solution and measures how the room plays.';
     solverStatsEl.hidden = true;
+    solverRailStatsEl.replaceChildren();
   } else {
+    solverRailStatsEl.replaceChildren(renderBadges(statBadges(result), "rail-badges"));
     solverResultEl.textContent = describeResult(result);
     solverStatsEl.hidden = false;
     solverStatsEl.innerHTML = "";
@@ -1124,6 +1153,16 @@ widthSelect.addEventListener("change", () => {
 heightSelect.addEventListener("change", () => {
   if (isPlaytest) exitPlaytest();
   resizeCurrentRoom(currentRoom().width, Number(heightSelect.value));
+});
+
+// Room settings sit right above the board, so hand the keyboard back to the brush and
+// playtest shortcuts as soon as you are done with a field.
+roomNameInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === "Escape") roomNameInput.blur();
+});
+for (const select of [widthSelect, heightSelect]) select.addEventListener("change", () => select.blur());
+canvasWrapEl.addEventListener("pointerdown", () => {
+  if (document.activeElement?.matches("input, select, textarea")) document.activeElement.blur();
 });
 
 borderWallsBtn.addEventListener("click", () => {
@@ -1598,27 +1637,14 @@ window.addEventListener("resize", () => {
   renderer.render();
 });
 
-// Right panel tabs
-document.querySelectorAll("[data-tab]").forEach((tabBtn) => {
-  tabBtn.addEventListener("click", () => {
-    const tab = tabBtn.dataset.tab;
-    document.querySelectorAll("[data-tab]").forEach((b) => {
-      b.classList.toggle("is-active", b === tabBtn);
-    });
-    document.querySelectorAll("[data-panel]").forEach((panel) => {
-      panel.hidden = panel.dataset.panel !== tab;
-    });
-  });
-});
-
 // Rules popup
 const rulesDialogEl = document.getElementById("rules-dialog");
 const openRulesBtn = document.getElementById("open-rules-btn");
 const rulesBtnNameEl = document.getElementById("rules-btn-name");
 const rulesDialogSubEl = document.getElementById("rules-dialog-sub");
 
-function isRulesOpen() {
-  return rulesDialogEl.open;
+function isDialogOpen() {
+  return document.querySelector("dialog[open]") !== null;
 }
 
 openRulesBtn.addEventListener("click", () => {
@@ -1626,10 +1652,20 @@ openRulesBtn.addEventListener("click", () => {
   rulesDialogEl.showModal();
 });
 document.getElementById("rules-close-btn").addEventListener("click", () => rulesDialogEl.close());
-// Click on the backdrop (outside the dialog box) closes it
-rulesDialogEl.addEventListener("click", (e) => {
-  if (e.target === rulesDialogEl) rulesDialogEl.close();
-});
+
+// Pack popup (import / export / reset) and shortcuts popup
+const packDialogEl = document.getElementById("pack-dialog");
+const shortcutsDialogEl = document.getElementById("shortcuts-dialog");
+document.getElementById("open-pack-btn").addEventListener("click", () => packDialogEl.showModal());
+document.getElementById("open-shortcuts-btn").addEventListener("click", () => shortcutsDialogEl.showModal());
+
+for (const dialog of [rulesDialogEl, packDialogEl, shortcutsDialogEl]) {
+  dialog.querySelector("[data-close-dialog]")?.addEventListener("click", () => dialog.close());
+  // Click on the backdrop (outside the dialog box) closes it
+  dialog.addEventListener("click", (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+}
 
 // Rules lab
 const GLYPH_BY_ID = new Map(GLYPH_META.map((g) => [g.id, g]));
@@ -2051,7 +2087,7 @@ function togglePlaytest() {
 window.addEventListener("keydown", (e) => {
   const target = e.target instanceof HTMLElement ? e.target : null;
   if (target?.closest("input, textarea, select, [contenteditable]")) return;
-  if (e.ctrlKey || e.metaKey || e.altKey || isRulesOpen()) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || isDialogOpen()) return;
 
   if (e.code === "Space" || e.key === " ") {
     // Swallow Space so it neither scrolls nor "clicks" whichever button has focus;
@@ -2060,6 +2096,17 @@ window.addEventListener("keydown", (e) => {
     if (e.repeat) return;
     if (target?.closest("button, a, summary")) target.blur();
     togglePlaytest();
+    return;
+  }
+
+  if (e.key === "\\") {
+    e.preventDefault();
+    toggleSidePanels();
+    return;
+  }
+  if (e.key === "?") {
+    e.preventDefault();
+    shortcutsDialogEl.showModal();
     return;
   }
 
@@ -2081,5 +2128,8 @@ syncFormFromRoom();
 renderRoomList();
 renderBoard();
 updateHistoryButtons();
-if (loadWarning) jsonStatusEl.textContent = loadWarning;
+if (loadWarning) {
+  jsonStatusEl.textContent = loadWarning;
+  packDialogEl.showModal();
+}
 scheduleAutoCheck();

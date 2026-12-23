@@ -413,7 +413,9 @@ body {
 .editor-workspace {
   flex: 1;
   display: grid;
-  grid-template-columns: 230px minmax(300px, 1fr) 290px;
+  --rooms-col: 230px;
+  --solver-col: 300px;
+  grid-template-columns: var(--rooms-col) minmax(300px, 1fr) var(--solver-col);
   min-height: 0;
 }
 
@@ -589,14 +591,10 @@ body {
 }
 
 .solver-box {
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
-  border-radius: 8px;
-  padding: 10px 12px;
   font-size: 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
 }
 
 .solver-result {
@@ -664,31 +662,6 @@ body {
   font-size: 12px;
   color: var(--text-muted);
   min-height: 16px;
-}
-
-.panel-tabs {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 14px;
-  border-bottom: 1px solid var(--panel-border);
-}
-
-.panel-tab {
-  flex: 1;
-  background: none;
-  border: none;
-  border-bottom: 2px solid transparent;
-  padding: 6px 4px 8px;
-  font: inherit;
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.panel-tab.is-active {
-  color: var(--text);
-  border-bottom-color: var(--text);
 }
 
 .preset-select {
@@ -1904,7 +1877,26 @@ body.is-playtest #editor-canvas {
   }
 
   body.rooms-collapsed .editor-workspace {
-    grid-template-columns: 56px minmax(300px, 1fr) 290px;
+    --rooms-col: 56px;
+  }
+
+  body.solver-collapsed .editor-workspace {
+    --solver-col: 56px;
+  }
+
+  body.solver-collapsed .editor-panel-right {
+    padding: 10px 7px;
+  }
+
+  body.solver-collapsed .solver-box {
+    display: none;
+  }
+
+  body.solver-collapsed .solver-rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
   }
 
   body.rooms-collapsed .editor-panel-left {
@@ -2015,27 +2007,6 @@ body.is-playtest #editor-canvas {
 }
 
 /* Room numbers follow list order; chapter lines divide the list */
-.field-label {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.field-wide {
-  grid-column: 1 / -1;
-  min-width: 0;
-}
-
-.room-number {
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: normal;
-  text-transform: none;
-  text-align: left;
-  align-self: stretch;
-  padding: 2px 0;
-}
-
 .chapter-row {
   display: flex;
   align-items: center;
@@ -2161,5 +2132,187 @@ body.is-playtest #editor-canvas {
 
   .chapter-name {
     font-size: 15px;
+  }
+}
+
+/* =========================================================
+   Room settings strip (above the board), solver column, popups
+   ========================================================= */
+
+/* One row when the board column is wide enough, two when it is not */
+.editor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+
+.editor-head > .editor-stage-bar {
+  flex: 1 1 auto;
+}
+
+.room-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.room-strip .room-number {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+}
+
+.room-strip-name {
+  width: 170px;
+  background: var(--page-bg);
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 13px;
+}
+
+.room-strip-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-muted);
+}
+
+.solver-head .panel-label {
+  margin-right: auto;
+}
+
+.solver-rail {
+  display: none;
+}
+
+.solver-rail-label {
+  writing-mode: vertical-rl;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.rail-badges {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+}
+
+/* Two short lines ("100%" over "rnd") so every stat fits the rail */
+.rail-badges .stat-badge {
+  width: 40px;
+  padding: 4px 1px;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Narrower than the Rules popup; phones keep its full-screen size */
+@media (min-width: 761px) {
+  .pack-dialog {
+    width: min(640px, calc(100vw - 48px));
+  }
+
+  .shortcuts-dialog {
+    width: min(460px, calc(100vw - 48px));
+  }
+}
+
+.pack-dialog-body {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+
+.pack-dialog .json-area {
+  min-height: min(38vh, 340px);
+}
+
+.pack-reset {
+  padding-top: 12px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.shortcuts-dialog .shortcut-list {
+  gap: 10px 16px;
+  font-size: 13px;
+}
+
+@media (min-width: 961px) {
+  /* The room list gets the whole column and scrolls inside it */
+  .rooms-section {
+    min-height: 0;
+  }
+
+  .rooms-section .room-list {
+    max-height: none;
+    min-height: 120px;
+  }
+
+  .rooms-section > :not(.room-list) {
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 960px) {
+  /* Phone: board first, room settings after the brush dock */
+  .editor-head {
+    display: contents;
+  }
+
+  .editor-head > .editor-stage-bar,
+  .editor-stage {
+    flex: none;
+  }
+
+  .room-strip {
+    order: 1;
+    padding: 10px;
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    background: var(--panel-bg);
+  }
+
+  .room-strip .room-number {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .room-strip-name {
+    flex: 1 1 130px;
+    min-width: 0;
+    min-height: 36px;
+    font-size: 16px;
+  }
+
+  .room-strip .preset-select,
+  .room-strip .btn {
+    min-height: 36px;
+  }
+
+  .room-strip .btn {
+    flex: 1;
+  }
+
+  #solver-collapse-btn {
+    display: none;
   }
 }
