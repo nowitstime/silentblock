@@ -39,7 +39,7 @@ import {
   toStepOptions,
   validateRules,
 } from "./rules.js";
-import { BoardRenderer, DEFAULT_WALL_STYLE, WALL_STYLES, setMotionScale } from "./renderer.js";
+import { BoardRenderer, DEFAULT_WALL_STYLE, WALL_STYLES, drawRoomThumb, setMotionScale } from "./renderer.js";
 import { eraseAt, eraseLayerAt, pickStampAt } from "./brush.js";
 import { createBrushPanel } from "./editor-brush.js";
 import { FIRST_PACK_NAME, createPackStore } from "./packs.js";
@@ -51,6 +51,7 @@ import {
   canMoveRoom,
   chapterIndexOf,
   chapterTitle,
+  dropRoom,
   listEntries,
   moveChapterLine,
   moveRoom,
@@ -401,12 +402,21 @@ function renderThemePills() {
       updatePlayPackLink();
       renderThemePills();
       brushPanel.refresh();
+      renderRoomList();
     });
     themePillsEl.appendChild(btn);
   }
 }
 
+let shownRoomIndex = -1;
+
 function renderRoomList() {
+  // A solver result arriving mid-drag must not replace the row being dragged
+  if (roomDrag?.active) {
+    roomDrag.renderAfter = true;
+    return;
+  }
+  const scrollTop = roomListEl.scrollTop;
   roomListEl.innerHTML = "";
   for (const entry of listEntries(chapters, rooms.length)) {
     if (entry.kind === "chapter") {
@@ -418,14 +428,28 @@ function renderRoomList() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `room-item${idx === selectedIndex ? " is-selected" : ""}`;
-    btn.innerHTML = `<span><span class="room-item-id">${escapeHtml(room.id)}</span>${escapeHtml(room.name || "")}</span><span class="room-item-meta">${room.width}×${room.height}</span>`;
-    const result = cachedResult(room);
-    if (result) btn.appendChild(renderBadges(statBadges(result), "room-badges"));
+    btn.dataset.index = String(idx);
+    const thumb = document.createElement("canvas");
+    thumb.className = "room-thumb";
+    drawRoomThumb(thumb, room, activeThemeId);
+    const text = document.createElement("span");
+    text.className = "room-item-text";
+    text.innerHTML = `<span class="room-item-title"><span class="room-item-id">${escapeHtml(room.id)}</span>${escapeHtml(room.name || "")}</span>`;
+    text.appendChild(roomSummary(room));
+    const grip = document.createElement("span");
+    grip.className = "room-grip";
+    grip.setAttribute("aria-hidden", "true");
+    btn.append(thumb, text, grip);
     btn.addEventListener("click", () => {
       selectRoom(idx);
       setRoomSheetOpen(false);
     });
     roomListEl.appendChild(btn);
+  }
+  roomListEl.scrollTop = scrollTop;
+  if (shownRoomIndex !== selectedIndex) {
+    shownRoomIndex = selectedIndex;
+    roomListEl.querySelector(".is-selected")?.scrollIntoView({ block: "nearest" });
   }
 
   renderRoomRail();
@@ -435,6 +459,116 @@ function renderRoomList() {
   delRoomBtn.disabled = rooms.length <= 1;
   if (roomNumberEl) roomNumberEl.textContent = roomLocation(selectedIndex);
 }
+
+/** Second line of a room row: size, fewest moves, and a badge only when something needs a look. */
+function roomSummary(room) {
+  const line = document.createElement("span");
+  line.className = "room-item-meta";
+  const parts = [`${room.width}×${room.height}`];
+  const result = cachedResult(room);
+  if (result?.status === "solvable") {
+    parts.push(result.minMoves === null ? `≤${result.moves.length} moves` : plural(result.minMoves, "move"));
+  }
+  line.append(parts.join(" · "));
+  if (result) {
+    const badges = statBadges(result);
+    const flagged = badges.filter((b) => b.tone === "bad" && !b.text.endsWith(" mv"));
+    if (flagged.length) line.appendChild(renderBadges(flagged, "room-badges"));
+    line.title = badges.map((b) => `${b.text}: ${b.title}`).join("\n");
+  }
+  return line;
+}
+
+// Drag a room to a new place. With a mouse the whole row drags; with touch only the grip
+// does, so a finger on the row still scrolls the list.
+const DRAG_START_PX = 5;
+const DRAG_SCROLL_EDGE_PX = 36;
+const dropLineEl = document.createElement("div");
+dropLineEl.className = "room-drop-line";
+let roomDrag = null; // { index, row, pointerId, startY, y, active, gap, renderAfter }
+
+roomListEl.addEventListener("pointerdown", (e) => {
+  const row = e.target.closest(".room-item");
+  if (!row || e.button !== 0 || roomDrag) return;
+  if (e.pointerType !== "mouse" && !e.target.closest(".room-grip")) return;
+  roomDrag = { index: Number(row.dataset.index), row, pointerId: e.pointerId, startY: e.clientY, y: e.clientY, active: false };
+});
+
+function placeDropLine() {
+  const rows = [...roomListEl.querySelectorAll(".room-item, .chapter-row")];
+  let gap = rows.findIndex((row) => {
+    const r = row.getBoundingClientRect();
+    return roomDrag.y < r.top + r.height / 2;
+  });
+  if (gap < 0) gap = rows.length;
+  roomDrag.gap = gap;
+  const prev = rows[gap - 1];
+  const next = rows[gap];
+  dropLineEl.style.top = `${next ? next.offsetTop - 3 : prev.offsetTop + prev.offsetHeight + 1}px`;
+}
+
+function dragScrollStep() {
+  if (!roomDrag?.active) return;
+  const r = roomListEl.getBoundingClientRect();
+  const over = Math.max(0, roomDrag.y - (r.bottom - DRAG_SCROLL_EDGE_PX)) - Math.max(0, r.top + DRAG_SCROLL_EDGE_PX - roomDrag.y);
+  if (over !== 0) {
+    roomListEl.scrollTop += Math.max(-12, Math.min(12, over / 3));
+    placeDropLine();
+  }
+  requestAnimationFrame(dragScrollStep);
+}
+
+window.addEventListener("pointermove", (e) => {
+  if (!roomDrag || e.pointerId !== roomDrag.pointerId) return;
+  roomDrag.y = e.clientY;
+  if (!roomDrag.active) {
+    if (Math.abs(e.clientY - roomDrag.startY) < DRAG_START_PX) return;
+    roomDrag.active = true;
+    roomDrag.row.classList.add("is-dragging");
+    document.body.classList.add("is-dragging-room");
+    roomListEl.appendChild(dropLineEl);
+    requestAnimationFrame(dragScrollStep);
+  }
+  placeDropLine();
+});
+
+function endRoomDrag(commit) {
+  const drag = roomDrag;
+  roomDrag = null;
+  if (!drag?.active) return;
+  drag.row.classList.remove("is-dragging");
+  document.body.classList.remove("is-dragging-room");
+  dropLineEl.remove();
+  // Releasing over a row would also count as a click and select it
+  const swallowClick = (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+  };
+  window.addEventListener("click", swallowClick, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener("click", swallowClick, { capture: true }), 0);
+
+  const move = commit ? dropRoom(chapters, drag.index, drag.gap, rooms.length) : null;
+  if (move) {
+    recordHistory();
+    const selectedRoom = currentRoom();
+    chapters = move.chapters;
+    const [room] = rooms.splice(drag.index, 1);
+    rooms.splice(move.to, 0, room);
+    selectedIndex = rooms.indexOf(selectedRoom);
+    saveRooms(rooms);
+  }
+  if (move || drag.renderAfter) renderRoomList();
+}
+
+window.addEventListener("pointerup", (e) => {
+  if (e.pointerId === roomDrag?.pointerId) endRoomDrag(true);
+});
+window.addEventListener("pointercancel", (e) => {
+  if (e.pointerId === roomDrag?.pointerId) endRoomDrag(false);
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && roomDrag?.active) endRoomDrag(false);
+});
 
 /** "Room 04 · Chapter 2 · Basics", for the selected room. */
 function roomLocation(idx) {
@@ -2325,7 +2459,20 @@ function togglePlaytest() {
 window.addEventListener("keydown", (e) => {
   const target = e.target instanceof HTMLElement ? e.target : null;
   if (target?.closest("input, textarea, select, [contenteditable]")) return;
-  if (e.ctrlKey || e.metaKey || e.altKey || isDialogOpen()) return;
+  if (e.ctrlKey || e.metaKey || isDialogOpen()) return;
+
+  if (e.altKey) {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    if (!isPlaytest) moveSelectedRoom(e.key === "ArrowUp" ? -1 : 1);
+    return;
+  }
+  if (e.key === "PageUp" || e.key === "PageDown") {
+    e.preventDefault();
+    const idx = selectedIndex + (e.key === "PageUp" ? -1 : 1);
+    if (rooms[idx]) selectRoom(idx);
+    return;
+  }
 
   if (e.code === "Space" || e.key === " ") {
     // Swallow Space so it neither scrolls nor "clicks" whichever button has focus;

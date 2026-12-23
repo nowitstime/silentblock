@@ -413,7 +413,7 @@ body {
 .editor-workspace {
   flex: 1;
   display: grid;
-  --rooms-col: 230px;
+  --rooms-col: 244px;
   --solver-col: 300px;
   grid-template-columns: var(--rooms-col) minmax(300px, 1fr) var(--solver-col);
   min-height: 0;
@@ -2354,20 +2354,19 @@ body.is-playtest #editor-canvas {
   font-size: 13px;
 }
 
-@media (min-width: 961px) {
-  /* The room list gets the whole column and scrolls inside it */
-  .rooms-section {
-    min-height: 0;
-  }
+/* The room list gets the whole column (or phone sheet) and scrolls inside it,
+   so the buttons under it stay in reach */
+.rooms-section {
+  min-height: 0;
+}
 
-  .rooms-section .room-list {
-    max-height: none;
-    min-height: 120px;
-  }
+.rooms-section .room-list {
+  max-height: none;
+  min-height: 120px;
+}
 
-  .rooms-section > :not(.room-list) {
-    flex-shrink: 0;
-  }
+.rooms-section > :not(.room-list) {
+  flex-shrink: 0;
 }
 
 @media (max-width: 960px) {
@@ -2412,5 +2411,138 @@ body.is-playtest #editor-canvas {
 
   #solver-collapse-btn {
     display: none;
+  }
+}
+
+/* =========================================================
+   Room list rows: picture, name, one line of facts, drag grip
+   ========================================================= */
+
+.room-list {
+  position: relative;
+}
+
+.room-item {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 5px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.room-thumb {
+  flex: none;
+  border-radius: 4px;
+}
+
+.room-item-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.room-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.room-item-text .room-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: inherit;
+  opacity: 1;
+  color: var(--text-muted);
+}
+
+.room-item.is-selected .room-item-meta {
+  color: inherit;
+}
+
+.room-badges {
+  flex-basis: auto;
+  flex-wrap: nowrap;
+}
+
+/* Six dots, drawn with a repeating gradient in the text colour */
+.room-grip {
+  flex: none;
+  align-self: stretch;
+  width: 14px;
+  background: radial-gradient(circle, currentColor 1.2px, transparent 1.6px) center / 5px 6px;
+  background-clip: content-box;
+  padding: 13px 2px;
+  opacity: 0;
+  cursor: grab;
+}
+
+.room-item:hover .room-grip {
+  opacity: 0.45;
+}
+
+.room-item.is-dragging {
+  opacity: 0.4;
+}
+
+body.is-dragging-room,
+body.is-dragging-room * {
+  cursor: grabbing !important;
+}
+
+.room-drop-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--text);
+  pointer-events: none;
+}
+
+.room-actions .btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chapter-row {
+  position: relative;
+}
+
+@media (min-width: 961px) {
+  .chapter-count {
+    display: inline;
+  }
+}
+
+/* With a mouse, the chapter tools appear over the room count on hover */
+@media (min-width: 961px) and (hover: hover) {
+  .chapter-tools {
+    position: absolute;
+    right: 0;
+    background: var(--panel-bg);
+    opacity: 0;
+  }
+
+  .chapter-row:hover .chapter-tools,
+  .chapter-tools:focus-within {
+    opacity: 1;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .room-grip {
+    width: 34px;
+    padding: 13px 10px;
+    opacity: 0.45;
+    touch-action: none;
+  }
+
+  .room-actions .btn {
+    min-height: 40px;
   }
 }

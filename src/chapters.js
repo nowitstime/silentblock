@@ -98,6 +98,33 @@ export function moveRoom(chapters, roomIndex, dir, roomCount) {
   return { chapters, swapWith: roomIndex + 1 };
 }
 
+/**
+ * Drop room `roomIndex` into gap `gap` of the displayed list (listEntries order):
+ * gap 0 is above the first line, gap n is below the nth. Chapter lines stay put,
+ * so the room joins whichever chapter it lands in.
+ *
+ * Returns `{ chapters, to }` (`to` is the room's new index), or null if nothing changes.
+ */
+export function dropRoom(chapters, roomIndex, gap, roomCount) {
+  const entries = listEntries(chapters, roomCount);
+  const from = entries.findIndex((e) => e.kind === "room" && e.index === roomIndex);
+  if (from < 0 || gap === from || gap === from + 1) return null;
+  const [moved] = entries.splice(from, 1);
+  entries.splice(gap > from ? gap - 1 : gap, 0, moved);
+  const next = [];
+  let to = 0;
+  let roomsAbove = 0;
+  for (const entry of entries) {
+    if (entry.kind === "chapter") {
+      next.push({ ...entry.chapter, start: roomsAbove });
+    } else {
+      if (entry === moved) to = roomsAbove;
+      roomsAbove++;
+    }
+  }
+  return { chapters: next, to };
+}
+
 /** Whether moveRoom would do anything. */
 export function canMoveRoom(chapters, roomIndex, dir, roomCount) {
   return moveRoom(chapters, roomIndex, dir, roomCount) !== null;

@@ -454,6 +454,59 @@ export function drawStampChip(canvas, stamp, themeId, cssSize = 56) {
   drawStampTile(ctx, stamp, 0, 0, cssSize, theme);
 }
 
+/**
+ * Draw a small picture of a room for the room list. The solid wall border is
+ * cropped away so the playable part is as large as it can be.
+ */
+export function drawRoomThumb(canvas, room, themeId, cssSize = 44) {
+  const theme = getTheme(themeId);
+  const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+  canvas.width = Math.round(cssSize * dpr);
+  canvas.height = Math.round(cssSize * dpr);
+  canvas.style.width = `${cssSize}px`;
+  canvas.style.height = `${cssSize}px`;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = theme.boardBg;
+  ctx.fillRect(0, 0, cssSize, cssSize);
+
+  let [x0, y0, x1, y1] = [room.width, room.height, -1, -1];
+  room.tiles.forEach((row, y) =>
+    row.forEach((tile, x) => {
+      if (tile === TILES.WALL) return;
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    }),
+  );
+  if (x1 < 0) return; // nothing but wall
+
+  const cols = x1 - x0 + 1;
+  const rows = y1 - y0 + 1;
+  const size = Math.min((cssSize - 6) / Math.max(cols, rows), 16);
+  const ox = (cssSize - size * cols) / 2;
+  const oy = (cssSize - size * rows) / 2;
+  const at = (x, y) => [ox + (x - x0) * size, oy + (y - y0) * size];
+
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const [px, py] = at(x, y);
+      ctx.fillStyle = room.tiles[y][x] === TILES.WALL ? theme.wall : theme.gridLine;
+      ctx.fillRect(px, py, size, size);
+      if (room.tiles[y][x] === TILES.WALL) continue;
+      ctx.fillStyle = theme.floor;
+      ctx.fillRect(px + 0.5, py + 0.5, size - 1, size - 1);
+    }
+  }
+  for (const s of room.sockets) {
+    drawStampTile(ctx, { tool: "socket", box: s.box, glyph: s.glyph }, ...at(s.x, s.y), size, theme);
+  }
+  for (const b of room.blocks) {
+    drawStampTile(ctx, { tool: "block", box: b.box, glyph: b.glyph }, ...at(b.x, b.y), size, theme);
+  }
+}
+
 export class BoardRenderer {
   constructor(canvas, options = {}) {
     this.canvas = canvas;

@@ -4,6 +4,7 @@ import {
   addChapter,
   chapterIndexOf,
   chapterTitle,
+  dropRoom,
   listEntries,
   moveChapterLine,
   moveRoom,
@@ -107,4 +108,23 @@ test("packs carry chapters through export and import", () => {
   const pack = buildPack(library, [], [{ name: "A", start: 0 }]);
   assert.deepEqual(splitPack(JSON.parse(JSON.stringify(pack))).chapters, [{ name: "A", start: 0 }]);
   assert.equal(splitPack([]).chapters, null);
+});
+
+test("dropRoom moves a room to any gap and keeps chapter lines in place", () => {
+  // Shown as: r0 | C1 r1 r2 | C2 r3
+  const chapters = ch(1, 3);
+  // r0 to the very end joins C2
+  assert.deepEqual(dropRoom(chapters, 0, 6, 4), { chapters: ch(0, 2), to: 3 });
+  // r3 to the top is before every chapter
+  assert.deepEqual(dropRoom(chapters, 3, 0, 4), { chapters: ch(2, 4), to: 0 });
+  // r0 just below C1's line keeps its number but joins C1
+  assert.deepEqual(dropRoom(chapters, 0, 2, 4), { chapters: ch(0, 3), to: 0 });
+  // r2 above r1, inside the same chapter
+  assert.deepEqual(dropRoom(chapters, 2, 2, 4), { chapters: ch(1, 3), to: 1 });
+});
+
+test("dropRoom does nothing when dropped where it already is", () => {
+  assert.equal(dropRoom(ch(1), 0, 0, 3), null);
+  assert.equal(dropRoom(ch(1), 0, 1, 3), null);
+  assert.equal(dropRoom([], 9, 0, 3), null);
 });
