@@ -258,3 +258,62 @@ describe("rules.js — named rulesets", async () => {
     assert.deepEqual(back.rules, activeRuleset(lib).rules);
   });
 });
+
+describe("rule experiment presets", () => {
+  const R = BOXES.ROUNDED;
+  const S = BOXES.SHARP;
+  const { DOT, DOT2H, DOT2V, HLINE, VLINE } = GLYPHS;
+
+  /** Swipe right in a 1x4 row (or down in a 4x1 column) with `mover` behind `target`. */
+  async function merge(presetId, mover, target, axis = "horizontal") {
+    const { RULE_PRESETS } = await import("../src/rules.js");
+    const across = axis === "horizontal";
+    const at = (n) => (across ? { x: n, y: 0 } : { x: 0, y: n });
+    const level = makeLevel(
+      across ? ["...."] : [".", ".", ".", "."],
+      [
+        { ...at(2), box: mover[0], glyph: mover[1] },
+        { ...at(3), box: target[0], glyph: target[1] },
+      ],
+    );
+    const opts = toStepOptions(normalizeRules(RULE_PRESETS[presetId].rules));
+    const { blocks } = step(createInitialState(level), across ? "right" : "down", opts).state;
+    return blocks.map((b) => `${b.box} ${b.glyph}`);
+  }
+
+  it("every preset is valid", async () => {
+    const { RULE_PRESETS } = await import("../src/rules.js");
+    for (const [id, preset] of Object.entries(RULE_PRESETS)) {
+      assert.deepEqual(validateRules(normalizeRules(preset.rules)).errors, [], id);
+    }
+  });
+
+  it("eater: a sharp dot swallows, a rounded dot still pairs", async () => {
+    assert.deepEqual(await merge("eater", [S, DOT], [R, DOT]), [`${S} ${DOT}`]);
+    assert.deepEqual(await merge("eater", [R, DOT], [S, DOT]), [`${R} ${DOT2H}`]);
+  });
+
+  it("burst: a third dot collapses a pair", async () => {
+    assert.deepEqual(await merge("burst", [R, DOT], [R, DOT2V]), [`${R} ${DOT}`]);
+  });
+
+  it("pivot: a pair turns only when hit across its own axis", async () => {
+    assert.deepEqual(await merge("pivot", [R, DOT], [R, DOT2V]), [`${R} ${DOT2H}`]);
+    assert.deepEqual(await merge("pivot", [R, DOT], [R, DOT2H], "vertical"), [`${R} ${DOT2V}`]);
+    assert.equal((await merge("pivot", [R, DOT], [R, DOT2H])).length, 2);
+  });
+
+  it("settle: merged blocks become sharp", async () => {
+    assert.deepEqual(await merge("settle", [R, DOT], [R, DOT]), [`${S} ${DOT2H}`]);
+  });
+
+  it("sweep: lines absorb dots along their own axis only", async () => {
+    assert.deepEqual(await merge("sweep", [R, HLINE], [R, DOT]), [`${R} ${HLINE}`]);
+    assert.equal((await merge("sweep", [R, VLINE], [R, DOT])).length, 2);
+  });
+
+  it("weave: a third dot along the axis makes a line", async () => {
+    assert.deepEqual(await merge("weave", [R, DOT], [R, DOT2V], "vertical"), [`${R} ${VLINE}`]);
+    assert.equal((await merge("weave", [R, DOT], [R, DOT2V])).length, 2);
+  });
+});
