@@ -42,7 +42,9 @@ import {
 import { BoardRenderer, DEFAULT_WALL_STYLE, WALL_STYLES, setMotionScale } from "./renderer.js";
 import { eraseAt, eraseLayerAt, pickStampAt } from "./brush.js";
 import { createBrushPanel } from "./editor-brush.js";
+import { FIRST_PACK_NAME, createPackStore } from "./packs.js";
 import { createSolverClient } from "./solver-client.js";
+import { STARTER_PACKS } from "./starter-packs.js";
 import {
   MAX_CHAPTER_NAME,
   addChapter,
@@ -81,6 +83,43 @@ function backupRawRooms(raw) {
   } catch {
     // Ignore storage errors
   }
+}
+
+// Saved packs. The open pack's own key is the master copy; the ROOMS / CHAPTERS /
+// RULES keys mirror it, because that is where the game (?pack=editor) reads.
+const packStore = createPackStore(
+  (() => {
+    try {
+      return localStorage;
+    } catch {
+      return null; // storage blocked: the editor still works, it just can't save
+    }
+  })(),
+);
+
+/** Put the open pack into the mirror keys, so the loaders below pick it up. */
+function mirrorOpenPack() {
+  const pack = packStore.activeId === null ? null : packStore.read(packStore.activeId);
+  if (!pack) return;
+  try {
+    localStorage.setItem(STORAGE_KEYS.EDITOR_ROOMS, JSON.stringify(pack.rooms));
+    localStorage.setItem(STORAGE_KEYS.EDITOR_CHAPTERS, JSON.stringify(pack.chapters ?? []));
+    if (pack.rules) localStorage.setItem(STORAGE_KEYS.EDITOR_RULES, JSON.stringify(pack.rules));
+    if (pack.rulesets) {
+      const sets = { active: pack.activeRuleset, sets: pack.rulesets };
+      localStorage.setItem(STORAGE_KEYS.EDITOR_RULESETS, JSON.stringify(sets));
+    }
+  } catch {
+    // Ignore quota errors: the mirror already holds the last pack that fitted
+  }
+}
+
+/** Save the open pack under its own key, and say so if the browser refuses. */
+function saveOpenPack() {
+  const ok = packStore.saveActive(buildPack(library, rooms, chapters));
+  packStatusEl.classList.toggle("is-error", !ok);
+  if (!ok) packStatusEl.textContent = "Couldn't save: this browser's storage is full or blocked. Export the pack to keep it.";
+  document.body.classList.toggle("save-failed", !ok);
 }
 
 /**
@@ -126,6 +165,7 @@ function saveRooms(rooms) {
   } catch {
     // Ignore quota errors
   }
+  saveOpenPack();
 }
 
 function loadSavedChapters(roomCount) {
@@ -167,6 +207,7 @@ function saveLibrary() {
   } catch {
     // Ignore quota errors
   }
+  saveOpenPack();
 }
 
 // ?slowmo=4 plays playtest animations at quarter speed, for inspecting motion.
@@ -241,8 +282,10 @@ const exportRoomBtn = document.getElementById("export-room-btn");
 const exportAllBtn = document.getElementById("export-all-btn");
 const copyJsonBtn = document.getElementById("copy-json-btn");
 const importJsonBtn = document.getElementById("import-json-btn");
+const importNewBtn = document.getElementById("import-new-btn");
 const jsonTextarea = document.getElementById("json-textarea");
 const jsonStatusEl = document.getElementById("json-status");
+const packStatusEl = document.getElementById("pack-status");
 const checkAllBtn = document.getElementById("check-all-btn");
 const checkAllResultEl = document.getElementById("check-all-result");
 
@@ -281,11 +324,17 @@ for (let n = MIN_ROOM_SIZE; n <= MAX_ROOM_SIZE; n++) {
 
 // Editor State
 let activeThemeId = applyDocumentTheme(loadInitialTheme());
+mirrorOpenPack();
 let rooms = renumberRooms(loadSavedRooms());
 let chapters = loadSavedChapters(rooms.length);
 let library = loadSavedLibrary();
 let rules = activeRuleset(library).rules;
 let selectedIndex = 0;
+if (packStore.activeId === null) {
+  // First visit since packs exist: what you were working on becomes the first pack
+  const first = packStore.add(FIRST_PACK_NAME, buildPack(library, rooms, chapters));
+  if (first) packStore.setActive(first.id);
+}
 
 
 let isPlaytest = false;
@@ -1546,84 +1595,90 @@ copyJsonBtn.addEventListener("click", async () => {
   }
 });
 
-importJsonBtn.addEventListener("click", () => {
-  const text = jsonTextarea.value.trim();
-  if (!text) {
-    jsonStatusEl.textContent = "Paste room JSON first.";
-    return;
-  }
-
+/** Turn pasted text into `{ pack }` or `{ room }`, checked and cleaned, or `{ error }`. */
+function readImport(text) {
+  if (!text.trim()) return { error: "Paste room JSON first." };
   let parsed;
   try {
     parsed = JSON.parse(text);
   } catch (err) {
-    jsonStatusEl.textContent = `JSON parse error: ${err.message}`;
-    return;
+    return { error: `JSON parse error: ${err.message}` };
   }
 
   const pack = splitPack(parsed);
-  if (pack) {
-    const packRooms = pack.rooms;
-    if (packRooms.length === 0) {
-      jsonStatusEl.textContent = "Imported room list cannot be empty.";
-      return;
-    }
-    const normalized = packRooms.map((item, i) => normalizeLevel(item, i));
-    for (let i = 0; i < normalized.length; i++) {
-      const check = validateLevel(normalized[i]);
-      if (!check.valid) {
-        jsonStatusEl.textContent = `Room #${i + 1} invalid: ${check.errors[0]}`;
-        return;
-      }
-    }
-    for (const set of pack.rulesets?.sets ?? (pack.rules ? [{ name: "rules", rules: pack.rules }] : [])) {
-      const ruleCheck = validateRules(set.rules);
-      if (!ruleCheck.valid) {
-        jsonStatusEl.textContent = `Pack rules invalid (${set.name}): ${ruleCheck.errors[0]}`;
-        return;
-      }
-    }
-    const replaceWhat = pack.rules ? "your rules and" : "";
-    if (
-      !window.confirm(
-        `Replace ${replaceWhat} all ${rooms.length} current rooms with the ${normalized.length} imported rooms? (Undo with Ctrl/Cmd+Z)`,
-      )
-    )
-      return;
+  if (!pack) {
+    const room = normalizeLevel(parsed, selectedIndex);
+    const check = validateLevel(room);
+    return check.valid ? { room } : { error: `Invalid room: ${check.errors[0]}` };
+  }
+
+  if (pack.rooms.length === 0) return { error: "Imported room list cannot be empty." };
+  pack.rooms = pack.rooms.map((item, i) => normalizeLevel(item, i));
+  for (let i = 0; i < pack.rooms.length; i++) {
+    const check = validateLevel(pack.rooms[i]);
+    if (!check.valid) return { error: `Room #${i + 1} invalid: ${check.errors[0]}` };
+  }
+  for (const set of pack.rulesets?.sets ?? (pack.rules ? [{ name: "rules", rules: pack.rules }] : [])) {
+    const check = validateRules(set.rules);
+    if (!check.valid) return { error: `Pack rules invalid (${set.name}): ${check.errors[0]}` };
+  }
+  return { pack };
+}
+
+importJsonBtn.addEventListener("click", () => {
+  const { pack, room, error } = readImport(jsonTextarea.value);
+  if (error) {
+    jsonStatusEl.textContent = error;
+    return;
+  }
+
+  if (room) {
     if (isPlaytest) exitPlaytest();
     recordHistory();
-    rooms = normalized;
-    chapters = normalizeChapters(pack.chapters, rooms.length);
-    selectedIndex = 0;
-    if (pack.rulesets) {
-      library = pack.rulesets;
-      applyActiveRuleset();
-    } else if (pack.rules) {
-      setRules(pack.rules);
-    }
+    rooms[selectedIndex] = room;
     syncFormFromRoom();
     commitRoomEdit();
-    jsonStatusEl.textContent = pack.rulesets
-      ? `Imported pack (${plural(library.sets.length, "ruleset")} + ${rooms.length} rooms).`
-      : pack.rules
-      ? `Imported pack (rules + ${rooms.length} rooms).`
-      : `Imported ${rooms.length} rooms (rules unchanged).`;
+    jsonStatusEl.textContent = `Imported Room ${room.id} into current slot.`;
     return;
   }
 
-  const normalized = normalizeLevel(parsed, selectedIndex);
-  const check = validateLevel(normalized);
-  if (!check.valid) {
-    jsonStatusEl.textContent = `Invalid room: ${check.errors[0]}`;
+  const replaceWhat = pack.rules ? "your rules and" : "";
+  if (
+    !window.confirm(
+      `Replace ${replaceWhat} all ${rooms.length} current rooms with the ${pack.rooms.length} imported rooms? (Undo with Ctrl/Cmd+Z)`,
+    )
+  )
     return;
-  }
-
   if (isPlaytest) exitPlaytest();
   recordHistory();
-  rooms[selectedIndex] = normalized;
+  rooms = pack.rooms;
+  chapters = normalizeChapters(pack.chapters, rooms.length);
+  selectedIndex = 0;
+  if (pack.rulesets) {
+    library = pack.rulesets;
+    applyActiveRuleset();
+  } else if (pack.rules) {
+    setRules(pack.rules);
+  }
   syncFormFromRoom();
   commitRoomEdit();
-  jsonStatusEl.textContent = `Imported Room ${normalized.id} into current slot.`;
+  jsonStatusEl.textContent = pack.rulesets
+    ? `Imported pack (${plural(library.sets.length, "ruleset")} + ${rooms.length} rooms).`
+    : pack.rules
+      ? `Imported pack (rules + ${rooms.length} rooms).`
+      : `Imported ${rooms.length} rooms (rules unchanged).`;
+});
+
+importNewBtn.addEventListener("click", () => {
+  const { pack, room, error } = readImport(jsonTextarea.value);
+  if (error) {
+    jsonStatusEl.textContent = error;
+    return;
+  }
+  // Rooms that came without rules keep the rules you are using now
+  const sets = pack?.rulesets ?? (pack?.rules ? createRulesetLibrary(pack.rules) : library);
+  const added = addAndOpenPack("Imported pack", buildPack(sets, pack?.rooms ?? [room], pack?.chapters ?? []));
+  if (added) jsonStatusEl.textContent = `Imported as "${added.name}".`;
 });
 
 // Responsive canvas sizing
@@ -1656,7 +1711,12 @@ document.getElementById("rules-close-btn").addEventListener("click", () => rules
 // Pack popup (import / export / reset) and shortcuts popup
 const packDialogEl = document.getElementById("pack-dialog");
 const shortcutsDialogEl = document.getElementById("shortcuts-dialog");
-document.getElementById("open-pack-btn").addEventListener("click", () => packDialogEl.showModal());
+document.getElementById("open-pack-btn").addEventListener("click", () => {
+  if (isPlaytest) exitPlaytest();
+  packStatusEl.textContent = "";
+  renderPackPanel();
+  packDialogEl.showModal();
+});
 document.getElementById("open-shortcuts-btn").addEventListener("click", () => shortcutsDialogEl.showModal());
 
 for (const dialog of [rulesDialogEl, packDialogEl, shortcutsDialogEl]) {
@@ -1666,6 +1726,184 @@ for (const dialog of [rulesDialogEl, packDialogEl, shortcutsDialogEl]) {
     if (e.target === dialog) dialog.close();
   });
 }
+
+// Saved packs: open one, or bring only its rules or rooms into the open pack
+const packNameInput = document.getElementById("pack-name-input");
+const packBtnNameEl = document.getElementById("pack-btn-name");
+const packCurrentMetaEl = document.getElementById("pack-current-meta");
+const packSavedSectionEl = document.getElementById("pack-saved-section");
+const packSavedListEl = document.getElementById("pack-saved-list");
+const packStarterListEl = document.getElementById("pack-starter-list");
+const packHistories = new Map(); // pack id -> its undo / redo stacks, so undo never crosses packs
+
+const openPackName = () => packStore.list().find((p) => p.id === packStore.activeId)?.name ?? FIRST_PACK_NAME;
+
+/** A saved pack's ruleset library and rooms, cleaned the same way as an import. */
+function unpack(pack) {
+  const { rooms: rawRooms, rules: packRules, rulesets, chapters: rawChapters } = splitPack(pack);
+  const packRooms = rawRooms.map((r, i) => normalizeLevel(r, i)).filter((r) => validateLevel(r).valid);
+  return {
+    rooms: packRooms,
+    chapters: normalizeChapters(rawChapters, packRooms.length),
+    library: rulesets ?? createRulesetLibrary(packRules ?? createDefaultRules()),
+  };
+}
+
+function describePack({ rooms: packRooms, library: sets }) {
+  return `${plural(packRooms.length, "room")} · ${activeRuleset(sets).name} rules`;
+}
+
+/** Switch the editor to a saved pack. The one you leave is already saved. */
+function openPack(id) {
+  const saved = packStore.read(id);
+  const next = saved && unpack(saved);
+  if (!next || next.rooms.length === 0) {
+    packStatusEl.textContent = "That pack couldn't be read, so nothing changed.";
+    return false;
+  }
+  if (isPlaytest) exitPlaytest();
+  packHistories.set(packStore.activeId, { undo: undoHistory, redo: redoHistory });
+  packStore.setActive(id);
+  ({ undo: undoHistory, redo: redoHistory } = packHistories.get(id) ?? { undo: [], redo: [] });
+  ({ rooms, chapters, library } = next);
+  selectedIndex = 0;
+  applyActiveRuleset();
+  syncFormFromRoom();
+  commitRoomEdit();
+  updateHistoryButtons();
+  renderPackPanel();
+  packStatusEl.textContent = `Opened "${openPackName()}".`;
+  return true;
+}
+
+function addAndOpenPack(name, pack) {
+  const entry = packStore.add(name, pack);
+  if (!entry) {
+    packStatusEl.textContent = "Couldn't save another pack: this browser's storage is full or blocked.";
+    return null;
+  }
+  return openPack(entry.id) ? entry : null;
+}
+
+/** Add a pack's active ruleset to the open pack and play with it. */
+function takeRules(name, source) {
+  const set = activeRuleset(source.library);
+  const same = library.sets.find((s) => JSON.stringify(s.rules) === JSON.stringify(set.rules));
+  if (same) switchRuleset(same.id);
+  else addRuleset(set.name === "Main" ? name : set.name, set.rules);
+  renderPackPanel();
+  packStatusEl.textContent = `Now playing "${openPackName()}" with ${activeRuleset(library).name} rules.`;
+}
+
+/** Append a pack's rooms to the open pack as a chapter named after it. */
+function takeRooms(name, source) {
+  recordHistory();
+  const start = rooms.length;
+  if (chapters.length === 0) chapters = [{ name: openPackName(), start: 0 }];
+  chapters = [...chapters, { name, start }];
+  rooms = [...rooms, ...structuredClone(source.rooms)];
+  selectedIndex = start;
+  syncFormFromRoom();
+  commitRoomEdit();
+  renderPackPanel();
+  packStatusEl.textContent = `Added ${plural(source.rooms.length, "room")} from "${name}" to the end.`;
+}
+
+function packRow(name, about, tools) {
+  const row = document.createElement("div");
+  row.className = "pack-row";
+  const text = document.createElement("div");
+  text.className = "pack-row-text";
+  const title = document.createElement("div");
+  title.className = "pack-row-name";
+  title.textContent = name;
+  const meta = document.createElement("div");
+  meta.className = "pack-meta";
+  meta.textContent = about;
+  text.append(title, meta);
+  const buttons = document.createElement("div");
+  buttons.className = "pack-row-tools";
+  for (const [label, hint, onClick] of tools) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-sm";
+    btn.textContent = label;
+    btn.title = hint;
+    btn.setAttribute("aria-label", `${label}: ${name}`);
+    btn.addEventListener("click", onClick);
+    buttons.appendChild(btn);
+  }
+  row.append(text, buttons);
+  return row;
+}
+
+const takeTools = (name, source) => [
+  ["Use Rules", `Play the open pack with ${name}'s rules`, () => takeRules(name, source)],
+  ["Add Rooms", `Add ${name}'s rooms to the end of the open pack`, () => takeRooms(name, source)],
+];
+
+function renderPackPanel() {
+  const name = openPackName();
+  packBtnNameEl.textContent = name;
+  packNameInput.value = name;
+  packCurrentMetaEl.textContent = `${describePack({ rooms, library })} · edits save by themselves`;
+
+  const others = packStore.list().filter((p) => p.id !== packStore.activeId);
+  packSavedSectionEl.hidden = others.length === 0;
+  packSavedListEl.replaceChildren(
+    ...others.map((entry) => {
+      const saved = packStore.read(entry.id);
+      const source = saved && unpack(saved);
+      const usable = source !== null && source.rooms.length > 0;
+      const remove = [
+        "Delete",
+        `Delete ${entry.name}`,
+        () => {
+          if (!window.confirm(`Delete the pack "${entry.name}"? This can't be undone.`)) return;
+          const ok = packStore.remove(entry.id);
+          packHistories.delete(entry.id);
+          renderPackPanel();
+          packStatusEl.textContent = ok ? `Deleted "${entry.name}".` : `Couldn't delete "${entry.name}".`;
+        },
+      ];
+      return packRow(
+        entry.name,
+        usable ? describePack(source) : "Couldn't be read",
+        usable
+          ? [["Open", `Switch to ${entry.name}`, () => openPack(entry.id)], ...takeTools(entry.name, source), remove]
+          : [remove],
+      );
+    }),
+  );
+}
+
+packStarterListEl.replaceChildren(
+  ...STARTER_PACKS.map(({ name, about, pack }) =>
+    packRow(name, `${about} · ${plural(pack.rooms.length, "room")}`, [
+      ["Add", `Save a copy of ${name} and open it`, () => addAndOpenPack(name, pack)],
+      ...takeTools(name, unpack(pack)),
+    ]),
+  ),
+);
+
+packNameInput.addEventListener("change", () => {
+  if (packStore.activeId !== null) packStore.rename(packStore.activeId, packNameInput.value);
+  renderPackPanel();
+});
+packNameInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") packNameInput.blur();
+});
+document.getElementById("pack-copy-btn").addEventListener("click", () => {
+  const original = openPackName();
+  const copy = addAndOpenPack(`${original} copy`, buildPack(library, rooms, chapters));
+  if (copy) packStatusEl.textContent = `Saved. You're now in "${copy.name}"; "${original}" stays as it was.`;
+});
+document.getElementById("pack-new-btn").addEventListener("click", () => {
+  if (addAndOpenPack("New pack", buildPack(library, [createEmptyLevel(4, 4, "01", "")]))) {
+    packNameInput.focus();
+    packNameInput.select();
+  }
+});
 
 // Rules lab
 const GLYPH_BY_ID = new Map(GLYPH_META.map((g) => [g.id, g]));
@@ -2124,12 +2362,14 @@ renderRulesPanel();
 renderRulesetControls();
 renderThemePills();
 updatePlayPackLink();
+renderPackPanel();
 syncFormFromRoom();
 renderRoomList();
 renderBoard();
 updateHistoryButtons();
 if (loadWarning) {
   jsonStatusEl.textContent = loadWarning;
+  document.getElementById("pack-json").open = true;
   packDialogEl.showModal();
 }
 scheduleAutoCheck();
