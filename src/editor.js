@@ -98,9 +98,13 @@ const packStore = createPackStore(
   })(),
 );
 
+const openStarter = () => STARTER_PACKS.find((p) => p.id === packStore.starterId) ?? null;
+// The open starter's content as loaded. While it still matches, there is nothing to save.
+let starterBaseline = null;
+
 /** Put the open pack into the mirror keys, so the loaders below pick it up. */
 function mirrorOpenPack() {
-  const pack = packStore.activeId === null ? null : packStore.read(packStore.activeId);
+  const pack = openStarter()?.pack ?? (packStore.activeId === null ? null : packStore.read(packStore.activeId));
   if (!pack) return;
   try {
     localStorage.setItem(STORAGE_KEYS.EDITOR_ROOMS, JSON.stringify(pack.rooms));
@@ -115,12 +119,34 @@ function mirrorOpenPack() {
   }
 }
 
-/** Save the open pack under its own key, and say so if the browser refuses. */
+/**
+ * Save the open pack under its own key, and say so if the browser refuses.
+ * A starter pack is only being tried out until its content changes; the first
+ * change turns it into a saved pack.
+ */
 function saveOpenPack() {
-  const ok = packStore.saveActive(buildPack(library, rooms, chapters));
+  const pack = buildPack(library, rooms, chapters);
+  const starter = openStarter();
+  let ok;
+  if (starter) {
+    if (JSON.stringify(pack) === starterBaseline) return;
+    ok = keepStarter(starter.name) !== null;
+  } else {
+    ok = packStore.saveActive(pack);
+  }
   packStatusEl.classList.toggle("is-error", !ok);
   if (!ok) packStatusEl.textContent = "Couldn't save: this browser's storage is full or blocked. Export the pack to keep it.";
   document.body.classList.toggle("save-failed", !ok);
+}
+
+/** Turn the open starter into a saved pack called `name`. Returns its entry, or null when storage refuses. */
+function keepStarter(name) {
+  const entry = packStore.add(name, buildPack(library, rooms, chapters));
+  if (entry) {
+    packStore.setActive(entry.id);
+    renderPackPanel();
+  }
+  return entry;
 }
 
 /**
@@ -331,7 +357,9 @@ let chapters = loadSavedChapters(rooms.length);
 let library = loadSavedLibrary();
 let rules = activeRuleset(library).rules;
 let selectedIndex = 0;
-if (packStore.activeId === null) {
+if (openStarter()) {
+  starterBaseline = JSON.stringify(buildPack(library, rooms, chapters));
+} else if (packStore.activeId === null) {
   // First visit since packs exist: what you were working on becomes the first pack
   const first = packStore.add(FIRST_PACK_NAME, buildPack(library, rooms, chapters));
   if (first) packStore.setActive(first.id);
@@ -1863,6 +1891,7 @@ for (const dialog of [rulesDialogEl, packDialogEl, shortcutsDialogEl]) {
 
 // Saved packs: open one, or bring only its rules or rooms into the open pack
 const packNameInput = document.getElementById("pack-name-input");
+const packCopyBtn = document.getElementById("pack-copy-btn");
 const packBtnNameEl = document.getElementById("pack-btn-name");
 const packCurrentMetaEl = document.getElementById("pack-current-meta");
 const packSavedSectionEl = document.getElementById("pack-saved-section");
@@ -1870,7 +1899,8 @@ const packSavedListEl = document.getElementById("pack-saved-list");
 const packStarterListEl = document.getElementById("pack-starter-list");
 const packHistories = new Map(); // pack id -> its undo / redo stacks, so undo never crosses packs
 
-const openPackName = () => packStore.list().find((p) => p.id === packStore.activeId)?.name ?? FIRST_PACK_NAME;
+const openPackName = () =>
+  openStarter()?.name ?? packStore.list().find((p) => p.id === packStore.activeId)?.name ?? FIRST_PACK_NAME;
 
 /** A saved pack's ruleset library and rooms, cleaned the same way as an import. */
 function unpack(pack) {
@@ -1887,6 +1917,30 @@ function describePack({ rooms: packRooms, library: sets }) {
   return `${plural(packRooms.length, "room")} · ${activeRuleset(sets).name} rules`;
 }
 
+/**
+ * Put a pack's content into the editor. `select` makes it the open pack, and
+ * runs after the one being left has its undo history put away.
+ */
+function showPack(next, select) {
+  if (isPlaytest) exitPlaytest();
+  if (packStore.activeId !== null) packHistories.set(packStore.activeId, { undo: undoHistory, redo: redoHistory });
+  select();
+  ({ undo: undoHistory, redo: redoHistory } = packHistories.get(packStore.activeId) ?? { undo: [], redo: [] });
+  ({ rooms, chapters, library } = next);
+  starterBaseline = openStarter() ? JSON.stringify(buildPack(library, rooms, chapters)) : null;
+  selectedIndex = 0;
+  applyActiveRuleset();
+  syncFormFromRoom();
+  commitRoomEdit();
+  updateHistoryButtons();
+  renderPackPanel();
+}
+
+/** Try a starter pack. Nothing is saved until it changes (see saveOpenPack). */
+function openStarterPack({ id, pack }) {
+  showPack(unpack(pack), () => packStore.setStarter(id));
+}
+
 /** Switch the editor to a saved pack. The one you leave is already saved. */
 function openPack(id) {
   const saved = packStore.read(id);
@@ -1895,17 +1949,7 @@ function openPack(id) {
     packStatusEl.textContent = "That pack couldn't be read, so nothing changed.";
     return false;
   }
-  if (isPlaytest) exitPlaytest();
-  packHistories.set(packStore.activeId, { undo: undoHistory, redo: redoHistory });
-  packStore.setActive(id);
-  ({ undo: undoHistory, redo: redoHistory } = packHistories.get(id) ?? { undo: [], redo: [] });
-  ({ rooms, chapters, library } = next);
-  selectedIndex = 0;
-  applyActiveRuleset();
-  syncFormFromRoom();
-  commitRoomEdit();
-  updateHistoryButtons();
-  renderPackPanel();
+  showPack(next, () => packStore.setActive(id));
   packStatusEl.textContent = `Opened "${openPackName()}".`;
   return true;
 }
@@ -1980,7 +2024,15 @@ function renderPackPanel() {
   const name = openPackName();
   packBtnNameEl.textContent = name;
   packNameInput.value = name;
-  packCurrentMetaEl.textContent = `${describePack({ rooms, library })} · edits save by themselves`;
+  const starter = openStarter();
+  packCurrentMetaEl.textContent = `${describePack({ rooms, library })} · ${
+    starter ? "starter pack, saved to your packs once you change it" : "edits save by themselves"
+  }`;
+  packCopyBtn.textContent = starter ? "Save to My Packs" : "Save a Copy";
+  packCopyBtn.title = starter ? "Keep this starter pack in your saved packs" : "Keep this version and carry on in a copy";
+  for (const btn of packStarterListEl.querySelectorAll("[data-starter]")) {
+    btn.disabled = btn.dataset.starter === starter?.id;
+  }
 
   const others = packStore.list().filter((p) => p.id !== packStore.activeId);
   packSavedSectionEl.hidden = others.length === 0;
@@ -2004,7 +2056,7 @@ function renderPackPanel() {
         entry.name,
         usable ? describePack(source) : "Couldn't be read",
         usable
-          ? [["Open", `Switch to ${entry.name}`, () => openPack(entry.id)], ...takeTools(entry.name, source), remove]
+          ? [["Load", `Switch to ${entry.name}`, () => openPack(entry.id) && packDialogEl.close()], ...takeTools(entry.name, source), remove]
           : [remove],
       );
     }),
@@ -2012,22 +2064,43 @@ function renderPackPanel() {
 }
 
 packStarterListEl.replaceChildren(
-  ...STARTER_PACKS.map(({ name, about, pack }) =>
-    packRow(name, `${about} · ${plural(pack.rooms.length, "room")}`, [
-      ["Add", `Save a copy of ${name} and open it`, () => addAndOpenPack(name, pack)],
+  ...STARTER_PACKS.map((starter) => {
+    const { id, name, about, pack } = starter;
+    const load = () => {
+      openStarterPack(starter);
+      packDialogEl.close();
+    };
+    const row = packRow(name, `${about} · ${plural(pack.rooms.length, "room")}`, [
+      ["Load", `Try ${name}. It is only saved if you change it`, load],
       ...takeTools(name, unpack(pack)),
-    ]),
-  ),
+    ]);
+    row.querySelector("button").dataset.starter = id;
+    return row;
+  }),
 );
 
 packNameInput.addEventListener("change", () => {
-  if (packStore.activeId !== null) packStore.rename(packStore.activeId, packNameInput.value);
+  const starter = openStarter();
+  if (starter) {
+    const name = packNameInput.value.trim();
+    if (name && name !== starter.name) keepStarter(name);
+  } else if (packStore.activeId !== null) {
+    packStore.rename(packStore.activeId, packNameInput.value);
+  }
   renderPackPanel();
 });
 packNameInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") packNameInput.blur();
 });
-document.getElementById("pack-copy-btn").addEventListener("click", () => {
+packCopyBtn.addEventListener("click", () => {
+  const starter = openStarter();
+  if (starter) {
+    const kept = keepStarter(starter.name);
+    packStatusEl.textContent = kept
+      ? `Saved as "${kept.name}".`
+      : "Couldn't save another pack: this browser's storage is full or blocked.";
+    return;
+  }
   const original = openPackName();
   const copy = addAndOpenPack(`${original} copy`, buildPack(library, rooms, chapters));
   if (copy) packStatusEl.textContent = `Saved. You're now in "${copy.name}"; "${original}" stays as it was.`;
