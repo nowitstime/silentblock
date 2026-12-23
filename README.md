@@ -63,7 +63,7 @@ node --test
 
 - **Touch:** Swipe anywhere on the board.
 - **Keyboard:** Arrow Keys or `W` `A` `S` `D` to shift, `Z` (or `Backspace`) to Undo, `R` to Reset.
-- **Editor:** `Ctrl/Cmd+Z` undoes room edits, `Ctrl/Cmd+Shift+Z` (or `Ctrl+Y`) redoes them.
+- **Editor:** `Ctrl/Cmd+Z` undoes room edits, `Ctrl/Cmd+Shift+Z` (or `Ctrl+Y`) redoes them. `\` hides or shows both side panels, `?` lists every shortcut.
 
 ## Roadmap
 

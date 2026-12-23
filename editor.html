@@ -31,6 +31,7 @@
       <div class="editor-topbar-controls">
         <div id="theme-pills" class="theme-pills" role="group" aria-label="Color theme presets"></div>
         <button id="open-rules-btn" class="btn" type="button" title="Edit merge recipes and physics">Rules · <span id="rules-btn-name">Main</span></button>
+        <button id="open-pack-btn" class="btn" type="button" title="Import, export or reset the whole pack">Pack</button>
         <button id="toggle-playtest-btn" class="btn btn-primary" type="button" title="Switch between editing and playtesting (Space)">Playtest</button>
         <a id="play-pack-link" class="btn" href="./index.html?pack=editor">Open in Game</a>
       </div>
@@ -48,7 +49,7 @@
         <div class="panel-section rooms-section">
           <div class="rooms-head">
             <div class="panel-label">Rooms</div>
-            <button id="rooms-collapse-btn" class="rooms-collapse-btn" type="button" title="Collapse room list" aria-label="Collapse room list" aria-expanded="true">&laquo;</button>
+            <button id="rooms-collapse-btn" class="rooms-collapse-btn" type="button" title="Collapse room list (\ hides both side panels)" aria-label="Collapse room list" aria-expanded="true">&laquo;</button>
           </div>
           <div id="room-list" class="room-list"></div>
           <div class="btn-row">
@@ -62,14 +63,6 @@
             <button id="del-room-btn" class="btn btn-sm" type="button">Delete</button>
           </div>
         </div>
-
-        <div class="panel-section">
-          <div class="panel-label">Pack Storage</div>
-          <button id="reset-defaults-btn" class="btn btn-sm" type="button">Reset to Default Rooms</button>
-          <div class="tool-hint">
-            Edits auto-save in your browser's localStorage so you can refresh or open the pack directly in the game.
-          </div>
-        </div>
       </aside>
 
       <!-- Center stage: Live Canvas + Playtest & BFS Solver -->
@@ -80,6 +73,18 @@
           <div class="room-bar-name"><span id="room-bar-chapter" class="room-bar-chapter"></span><span><b id="room-bar-id"></b> <span id="room-bar-label"></span></span></div>
           <button id="room-next-btn" class="btn btn-sm" type="button" aria-label="Next room">&rsaquo;</button>
           <button id="room-sheet-btn" class="btn btn-sm" type="button" aria-expanded="false">All rooms &#9662;</button>
+        </div>
+        <div class="editor-head">
+        <div id="room-strip" class="room-strip" role="group" aria-label="Room settings">
+          <span id="room-number" class="room-number" title="Rooms are numbered by their place in the list"></span>
+          <input id="room-name-input" class="room-strip-name" type="text" maxlength="32" placeholder="Room label" aria-label="Room label" />
+          <span class="room-strip-size">
+            <select id="room-width-select" class="preset-select" aria-label="Width"></select>
+            <span aria-hidden="true">&times;</span>
+            <select id="room-height-select" class="preset-select" aria-label="Height"></select>
+          </span>
+          <button id="border-walls-btn" class="btn btn-sm" type="button" title="Put a wall around the edge of the room">Border Walls</button>
+          <button id="clear-interior-btn" class="btn btn-sm" type="button" title="Turn the inside of the room back into plain floor">Clear Floor</button>
         </div>
         <div class="editor-stage-bar">
           <div style="display:flex;align-items:center;gap:8px;">
@@ -95,7 +100,9 @@
             <button id="play-undo-btn" class="btn btn-sm" type="button" hidden>Undo (Z)</button>
             <button id="play-reset-btn" class="btn btn-sm" type="button" hidden>Reset (R)</button>
             <button id="capture-start-btn" class="btn btn-sm" type="button" hidden title="Make the board you see now this room's starting layout">Set as Start</button>
+            <button id="open-shortcuts-btn" class="btn btn-sm" type="button" title="Shortcuts (?)" aria-label="Shortcuts">?</button>
           </div>
+        </div>
         </div>
 
         <div class="editor-stage">
@@ -128,8 +135,18 @@
           </div>
         </div>
 
+      </main>
+
+      <!-- Right panel: Solver. Folds to a rail (desktop) that keeps the verdict in view. -->
+      <aside id="solver-panel" class="editor-panel editor-panel-right" aria-label="Solver">
+        <div class="solver-rail">
+          <button id="solver-expand-btn" class="rooms-collapse-btn" type="button" title="Show solver (\ hides both side panels)" aria-label="Show solver">&laquo;</button>
+          <div id="solver-rail-stats" class="solver-rail-stats"></div>
+          <span class="solver-rail-label">Solver</span>
+        </div>
         <section class="solver-box" aria-label="Solver">
           <div class="solver-head">
+            <button id="solver-collapse-btn" class="rooms-collapse-btn" type="button" title="Fold away (\ hides both side panels)" aria-label="Collapse solver" aria-expanded="true">&raquo;</button>
             <span class="panel-label">Solver</span>
             <label class="solver-rules">
               <span>Rules</span>
@@ -167,81 +184,6 @@
           </div>
           <div id="check-all-result" class="check-all-result" hidden></div>
         </section>
-      </main>
-
-      <!-- Right panel: Room properties, Paint palette, JSON import/export -->
-      <aside class="editor-panel editor-panel-right" aria-label="Editing tools">
-        <div class="panel-tabs" role="tablist" aria-label="Editor panels">
-          <button class="panel-tab is-active" type="button" role="tab" data-tab="build">Build</button>
-          <button class="panel-tab" type="button" role="tab" data-tab="pack">Pack JSON</button>
-        </div>
-
-        <div class="tab-panel" data-panel="build">
-        <div class="panel-section">
-          <div class="panel-label">Room Properties</div>
-          <div class="field-grid">
-            <div class="field field-wide">
-              <span class="field-label">Number</span>
-              <span id="room-number" class="room-number" title="Rooms are numbered by their place in the list"></span>
-            </div>
-            <div class="field">
-              <label for="room-name-input">Label</label>
-              <input id="room-name-input" type="text" maxlength="32" />
-            </div>
-            <div class="field">
-              <label for="room-width-select">Width</label>
-              <select id="room-width-select"></select>
-            </div>
-            <div class="field">
-              <label for="room-height-select">Height</label>
-              <select id="room-height-select"></select>
-            </div>
-          </div>
-          <div class="btn-row">
-            <button id="border-walls-btn" class="btn btn-sm" type="button">Border Walls</button>
-            <button id="clear-interior-btn" class="btn btn-sm" type="button">Clear Floor</button>
-          </div>
-        </div>
-
-        <div class="panel-section shortcuts-section">
-          <div class="panel-label">Shortcuts</div>
-          <dl class="shortcut-list">
-            <dt class="kbd-only"><kbd>B</kbd> <kbd>S</kbd> <kbd>W</kbd> <kbd>F</kbd> <kbd>E</kbd> <kbd>I</kbd></dt><dd class="kbd-only">Block, Socket, Wall, Floor, Erase, Pick</dd>
-            <dt class="kbd-only">Hold a tool key</dt><dd class="kbd-only">Use that tool until you let go</dd>
-            <dt class="kbd-only"><kbd>X</kbd></dt><dd class="kbd-only">Switch shape</dd>
-            <dt class="kbd-only"><kbd>1</kbd>–<kbd>0</kbd> · <kbd>[</kbd> <kbd>]</kbd></dt><dd class="kbd-only">Pick / step through glyphs</dd>
-            <dt class="kbd-only">Alt+click</dt><dd class="kbd-only">Copy a tile into your brush</dd>
-            <dt class="kbd-only">Right-click</dt><dd class="kbd-only">Erase with any tool</dd>
-            <dt class="kbd-only"><kbd>Ctrl</kbd>+<kbd>Z</kbd> · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></dt><dd class="kbd-only">Undo · Redo</dd>
-            <dt class="kbd-only"><kbd>Space</kbd> · <kbd>P</kbd></dt><dd class="kbd-only">Switch between Edit and Playtest</dd>
-            <dt class="touch-only">Two-finger tap</dt><dd class="touch-only">Undo (three fingers: redo)</dd>
-          </dl>
-        </div>
-
-        </div>
-
-        <div class="tab-panel" data-panel="pack" hidden>
-        <div class="panel-section">
-          <div class="panel-label">JSON Import / Export</div>
-          <div class="btn-row">
-            <button id="export-room-btn" class="btn btn-sm" type="button">Export Room</button>
-            <button id="export-all-btn" class="btn btn-sm" type="button">Export Pack</button>
-          </div>
-          <textarea
-            id="json-textarea"
-            class="json-area"
-            placeholder="Paste a single room, an array of rooms, or a full pack { rules, rooms } to import..."
-          ></textarea>
-          <div class="btn-row">
-            <button id="copy-json-btn" class="btn btn-sm" type="button">Copy JSON</button>
-            <button id="import-json-btn" class="btn btn-sm btn-primary" type="button">Import JSON</button>
-          </div>
-          <div id="json-status" class="status-msg" aria-live="polite"></div>
-          <div class="tool-hint">
-            "Export Pack" includes your rules and every room. Importing a pack replaces both.
-          </div>
-        </div>
-        </div>
       </aside>
     </div>
 
@@ -320,6 +262,62 @@
             <div id="rules-status" class="status-msg" aria-live="polite"></div>
           </div>
                 </div>
+      </div>
+    </dialog>
+
+    <!-- Pack popup: JSON import / export and reset -->
+    <dialog id="pack-dialog" class="rules-dialog pack-dialog" aria-labelledby="pack-dialog-title">
+      <div class="rules-dialog-head">
+        <h2 id="pack-dialog-title">Pack</h2>
+        <span class="rules-dialog-sub">Every room plus your rules, as JSON</span>
+        <button class="btn btn-sm" type="button" data-close-dialog>Done</button>
+      </div>
+      <div class="pack-dialog-body">
+        <div class="btn-row">
+          <button id="export-all-btn" class="btn btn-sm" type="button">Export Pack</button>
+          <button id="export-room-btn" class="btn btn-sm" type="button">Export This Room</button>
+        </div>
+        <textarea
+          id="json-textarea"
+          class="json-area"
+          aria-label="Pack JSON"
+          placeholder="Paste a single room, an array of rooms, or a full pack { rules, rooms } to import..."
+        ></textarea>
+        <div class="btn-row">
+          <button id="copy-json-btn" class="btn btn-sm" type="button">Copy JSON</button>
+          <button id="import-json-btn" class="btn btn-sm btn-primary" type="button">Import JSON</button>
+        </div>
+        <div id="json-status" class="status-msg" aria-live="polite"></div>
+        <div class="tool-hint">
+          "Export Pack" includes your rules and every room. Importing a pack replaces both.
+          Edits save by themselves in this browser.
+        </div>
+        <div class="pack-reset">
+          <button id="reset-defaults-btn" class="btn btn-sm" type="button">Reset to Default Rooms</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="shortcuts-dialog" class="rules-dialog shortcuts-dialog" aria-labelledby="shortcuts-dialog-title">
+      <div class="rules-dialog-head">
+        <h2 id="shortcuts-dialog-title">Shortcuts</h2>
+        <span class="rules-dialog-sub"></span>
+        <button class="btn btn-sm" type="button" data-close-dialog>Done</button>
+      </div>
+      <div class="pack-dialog-body">
+      <dl class="shortcut-list">
+        <dt class="kbd-only"><kbd>B</kbd> <kbd>S</kbd> <kbd>W</kbd> <kbd>F</kbd> <kbd>E</kbd> <kbd>I</kbd></dt><dd class="kbd-only">Block, Socket, Wall, Floor, Erase, Pick</dd>
+        <dt class="kbd-only">Hold a tool key</dt><dd class="kbd-only">Use that tool until you let go</dd>
+        <dt class="kbd-only"><kbd>X</kbd></dt><dd class="kbd-only">Switch shape</dd>
+        <dt class="kbd-only"><kbd>1</kbd>–<kbd>0</kbd> · <kbd>[</kbd> <kbd>]</kbd></dt><dd class="kbd-only">Pick / step through glyphs</dd>
+        <dt class="kbd-only">Alt+click</dt><dd class="kbd-only">Copy a tile into your brush</dd>
+        <dt class="kbd-only">Right-click</dt><dd class="kbd-only">Erase with any tool</dd>
+        <dt class="kbd-only"><kbd>Ctrl</kbd>+<kbd>Z</kbd> · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></dt><dd class="kbd-only">Undo · Redo</dd>
+        <dt class="kbd-only"><kbd>Space</kbd> · <kbd>P</kbd></dt><dd class="kbd-only">Switch between Edit and Playtest</dd>
+        <dt class="kbd-only"><kbd>\</kbd></dt><dd class="kbd-only">Hide or show both side panels</dd>
+        <dt class="kbd-only"><kbd>?</kbd></dt><dd class="kbd-only">Open this list</dd>
+        <dt class="touch-only">Two-finger tap</dt><dd class="touch-only">Undo (three fingers: redo)</dd>
+      </dl>
       </div>
     </dialog>
 
