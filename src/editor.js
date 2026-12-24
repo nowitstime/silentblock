@@ -351,6 +351,7 @@ for (let n = MIN_ROOM_SIZE; n <= MAX_ROOM_SIZE; n++) {
 
 // Editor State
 let activeThemeId = applyDocumentTheme(loadInitialTheme());
+if (packStore.starterId !== null && !openStarter()) packStore.closeStarter();
 mirrorOpenPack();
 let rooms = renumberRooms(loadSavedRooms());
 let chapters = loadSavedChapters(rooms.length);

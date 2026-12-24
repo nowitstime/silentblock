@@ -262,7 +262,7 @@ describe("rules.js — named rulesets", async () => {
 describe("rule experiment presets", () => {
   const R = BOXES.ROUNDED;
   const S = BOXES.SHARP;
-  const { DOT, DOT2H, DOT2V, HLINE, VLINE } = GLYPHS;
+  const { DOT, DOT2H, DOT2V, DOT3H, DOT4, HLINE, VLINE, CROSS } = GLYPHS;
 
   /** Swipe right in a 1x4 row (or down in a 4x1 column) with `mover` behind `target`. */
   async function merge(presetId, mover, target, axis = "horizontal") {
@@ -288,9 +288,25 @@ describe("rule experiment presets", () => {
     }
   });
 
-  it("eater: a sharp dot swallows, a rounded dot still pairs", async () => {
-    assert.deepEqual(await merge("eater", [S, DOT], [R, DOT]), [`${S} ${DOT}`]);
-    assert.deepEqual(await merge("eater", [R, DOT], [S, DOT]), [`${R} ${DOT2H}`]);
+  it("squares: matching pairs join flat side to flat side, never end to end", async () => {
+    assert.deepEqual(await merge("squares", [R, DOT2V], [R, DOT2V]), [`${R} ${DOT4}`]);
+    assert.deepEqual(await merge("squares", [R, DOT2H], [R, DOT2H], "vertical"), [`${R} ${DOT4}`]);
+    assert.equal((await merge("squares", [R, DOT2H], [R, DOT2H])).length, 2);
+  });
+
+  it("threes: a pair takes a third dot along its own axis only", async () => {
+    assert.deepEqual(await merge("threes", [R, DOT], [R, DOT2H]), [`${R} ${DOT3H}`]);
+    assert.equal((await merge("threes", [R, DOT], [R, DOT2H], "vertical")).length, 2);
+  });
+
+  it("crossed: the two kinds of pair make a cross", async () => {
+    assert.deepEqual(await merge("crossed", [R, DOT2V], [R, DOT2H]), [`${R} ${CROSS}`]);
+    assert.equal((await merge("crossed", [R, DOT2H], [R, DOT2H])).length, 2);
+  });
+
+  it("anchor: the pair keeps the box of the block that was hit", async () => {
+    assert.deepEqual(await merge("anchor", [R, DOT], [S, DOT]), [`${S} ${DOT2H}`]);
+    assert.deepEqual(await merge("anchor", [S, DOT], [R, DOT]), [`${R} ${DOT2H}`]);
   });
 
   it("burst: a third dot collapses a pair", async () => {
