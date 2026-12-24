@@ -11,7 +11,7 @@
       // Keep MODULES in step with src/ (tests/cache-busting.test.js checks it).
       (function () {
         var v = Date.parse(document.lastModified) || Date.now();
-        var MODULES = ["brush.js", "chapters.js", "constants.js", "editor-brush.js", "editor.js", "engine.js", "game.js", "input.js", "levels.js", "packs.js", "playback.js", "recipes.js", "renderer.js", "rules.js", "solver-client.js", "solver.js", "starter-packs.js"];
+        var MODULES = ["book.js", "brush.js", "chapters.js", "constants.js", "editor-book.js", "editor-brush.js", "editor.js", "engine.js", "game.js", "input.js", "levels.js", "moves.js", "packs.js", "playback.js", "recipes.js", "renderer.js", "rules.js", "solver-client.js", "solver.js", "starter-packs.js"];
         var imports = {};
         MODULES.forEach(function (m) {
           imports["./src/" + m] = "./src/" + m + "?v=" + v;
@@ -32,6 +32,7 @@
         <div id="theme-pills" class="theme-pills" role="group" aria-label="Color theme presets"></div>
         <button id="open-rules-btn" class="btn" type="button" title="Edit merge recipes and physics">Rules · <span id="rules-btn-name">Main</span></button>
         <button id="open-pack-btn" class="btn" type="button" title="Save, open and swap packs; import and export">Pack · <span id="pack-btn-name"></span></button>
+        <button id="open-book-btn" class="btn" type="button" title="Every move the levels are built from, with pictures">Book of Moves</button>
         <button id="toggle-playtest-btn" class="btn btn-primary" type="button" title="Switch between editing and playtesting (Space)">Playtest</button>
         <a id="play-pack-link" class="btn" href="./index.html?pack=editor">Open in Game</a>
       </div>
@@ -174,6 +175,11 @@
             "Analyze Room" finds the shortest solution and measures how the room plays.
           </div>
           <div id="solver-stats" class="stat-chips" hidden></div>
+          <!-- Designer's notes on the room: always starts closed, because it gives the answer away -->
+          <details id="level-notes" class="level-notes">
+            <summary>What this level tests</summary>
+            <div id="level-notes-body" class="level-notes-body"></div>
+          </details>
           <div id="solution-controls" class="solution-controls" hidden>
             <div class="btn-row">
               <button id="step-prev-btn" class="btn btn-sm" type="button" title="Step back one move">&#9664; Prev</button>
@@ -263,6 +269,16 @@
           </div>
                 </div>
       </div>
+    </dialog>
+
+    <!-- Book of moves: a glossary for the designer, never shown in the game -->
+    <dialog id="book-dialog" class="rules-dialog book-dialog" aria-labelledby="book-dialog-title">
+      <div class="rules-dialog-head">
+        <h2 id="book-dialog-title">Book of Moves</h2>
+        <span class="rules-dialog-sub">What levels can ask of a player</span>
+        <button class="btn btn-sm" type="button" data-close-dialog>Done</button>
+      </div>
+      <div id="book-body" class="book-body"></div>
     </dialog>
 
     <!-- Pack popup: JSON import / export and reset -->

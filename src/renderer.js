@@ -458,7 +458,7 @@ export function drawStampChip(canvas, stamp, themeId, cssSize = 56) {
  * Draw a small picture of a room for the room list. The solid wall border is
  * cropped away so the playable part is as large as it can be.
  */
-export function drawRoomThumb(canvas, room, themeId, cssSize = 44) {
+export function drawRoomThumb(canvas, room, themeId, cssSize = 44, maxTile = 16) {
   const theme = getTheme(themeId);
   const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
   canvas.width = Math.round(cssSize * dpr);
@@ -484,7 +484,7 @@ export function drawRoomThumb(canvas, room, themeId, cssSize = 44) {
 
   const cols = x1 - x0 + 1;
   const rows = y1 - y0 + 1;
-  const size = Math.min((cssSize - 6) / Math.max(cols, rows), 16);
+  const size = Math.min((cssSize - 6) / Math.max(cols, rows), maxTile);
   const ox = (cssSize - size * cols) / 2;
   const oy = (cssSize - size * rows) / 2;
   const at = (x, y) => [ox + (x - x0) * size, oy + (y - y0) * size];

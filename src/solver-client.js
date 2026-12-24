@@ -1,4 +1,5 @@
-import { ANALYSIS_LIMITS, DEFAULT_SOLVER_LIMITS, analyzeLevel, solveLevel } from "./solver.js";
+import { analyzeAndStudy } from "./moves.js";
+import { ANALYSIS_LIMITS, DEFAULT_SOLVER_LIMITS, solveLevel } from "./solver.js";
 
 /**
  * Larger caps for background solving. The main-thread default (DEFAULT_SOLVER_LIMITS)
@@ -83,7 +84,7 @@ export function createSolverClient() {
   // unless the caller asked for specific ones.
   function runOnMainThread(job) {
     try {
-      const run = job.kind === "analyze" ? analyzeLevel : solveLevel;
+      const run = job.kind === "analyze" ? analyzeAndStudy : solveLevel;
       const caps = job.kind === "analyze" ? MAIN_THREAD_ANALYSIS_LIMITS : DEFAULT_SOLVER_LIMITS;
       job.resolve(run(job.level, { ...caps, ...job.callerOptions }));
     } catch (err) {
@@ -123,7 +124,7 @@ export function createSolverClient() {
     return run("solve", level, options, onProgress);
   }
 
-  /** Full analysis: shortest solution plus play stats (see analyzeLevel). */
+  /** Full analysis: shortest solution plus play stats and the moves it tests (see analyzeAndStudy). */
   function analyze(level, options = {}, { onProgress } = {}) {
     return run("analyze", level, options, onProgress);
   }

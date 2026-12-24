@@ -41,6 +41,7 @@ import {
 } from "./rules.js";
 import { BoardRenderer, DEFAULT_WALL_STYLE, WALL_STYLES, drawRoomThumb, setMotionScale } from "./renderer.js";
 import { eraseAt, eraseLayerAt, pickStampAt } from "./brush.js";
+import { createBook } from "./editor-book.js";
 import { createBrushPanel } from "./editor-brush.js";
 import { FIRST_PACK_NAME, createPackStore } from "./packs.js";
 import { createSolverClient } from "./solver-client.js";
@@ -918,6 +919,7 @@ function clearSolverOutput() {
       solverStatsEl.appendChild(row);
     }
   }
+  book.renderNotes(result, `${packStore.activeId}/${packStore.starterId}/${selectedIndex}`);
   updateStepInfo();
 }
 
@@ -1544,6 +1546,18 @@ solverCancelBtn.addEventListener("click", () => {
   solver.cancel();
 });
 
+// Book of moves, and the hidden notes on what the selected room tests
+const bookDialogEl = document.getElementById("book-dialog");
+const book = createBook({
+  dialog: bookDialogEl,
+  body: document.getElementById("book-body"),
+  notes: document.getElementById("level-notes"),
+  notesBody: document.getElementById("level-notes-body"),
+  getTheme: () => activeThemeId,
+  getRooms: () => rooms.map((room, index) => ({ index, label: String(room.id), result: cachedResult(room) })),
+  onOpenRoom: (index) => selectRoom(index),
+});
+
 const cloneRoom = (room) => JSON.parse(JSON.stringify(room));
 
 /** Analyze the selected room. `auto` runs are quiet when cancelled, since a newer edit replaced them. */
@@ -1882,7 +1896,9 @@ document.getElementById("open-pack-btn").addEventListener("click", () => {
 });
 document.getElementById("open-shortcuts-btn").addEventListener("click", () => shortcutsDialogEl.showModal());
 
-for (const dialog of [rulesDialogEl, packDialogEl, shortcutsDialogEl]) {
+document.getElementById("open-book-btn").addEventListener("click", () => book.open());
+
+for (const dialog of [rulesDialogEl, packDialogEl, shortcutsDialogEl, bookDialogEl]) {
   dialog.querySelector("[data-close-dialog]")?.addEventListener("click", () => dialog.close());
   // Click on the backdrop (outside the dialog box) closes it
   dialog.addEventListener("click", (e) => {
