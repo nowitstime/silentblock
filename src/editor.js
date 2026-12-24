@@ -1,3 +1,4 @@
+import { challengeLabel } from "./challenge.js";
 import {
   DEFAULT_THEME,
   DIRECTIONS,
@@ -1481,6 +1482,14 @@ function statBadges(res) {
     title: "Fewest moves to win",
     tone: res.minMoves !== null && res.minMoves <= 1 ? "bad" : "",
   });
+  if (res.challenge) {
+    const { score } = res.challenge;
+    badges.push({
+      text: `${score.toFixed(1)} ${challengeLabel(score)}`,
+      title: "Challenge from 0 to 10: how much longer simulated players need than the solution. An estimate",
+      tone: "",
+    });
+  }
   if (typeof st.randomWinRate === "number") {
     badges.push({
       text: `${pct(st.randomWinRate)} rnd`,

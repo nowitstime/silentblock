@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { HARDEST_ROOMS, IDEA_ROOMS } from "../src/book-levels.js";
-import { HARDEST_TABLE, IDEA_BOOK, demoRoom, describeLevel } from "../src/book.js";
-import { DIRECTION_ORDER } from "../src/constants.js";
-import { createInitialState, serializeStateKey, step } from "../src/engine.js";
+import { HARD_ROOMS, IDEA_ROOMS } from "../src/book-levels.js";
+import { IDEA_BOOK, demoRoom, describeLevel } from "../src/book.js";
+import { challengeLabel } from "../src/challenge.js";
 import { IDEAS, findIdeas, floorAreas } from "../src/ideas.js";
 import { analyzeAndStudy } from "../src/moves.js";
 import { RULE_PRESETS, toStepOptions } from "../src/rules.js";
@@ -21,7 +20,7 @@ test("every idea in the book can be detected and has three rooms in its own chap
 });
 
 IDEA_BOOK.forEach((idea, i) => {
-  test(`the three rooms for "${idea.name}" really use it and get harder`, () => {
+  test(`the three rooms for "${idea.name}" really use it and get harder to see`, () => {
     const results = rooms.slice(i * 3, i * 3 + 3).map((room) => analyzeAndStudy(room, options));
     for (const r of results) {
       assert.ok(r.ideas[idea.id], idea.id);
@@ -29,59 +28,18 @@ IDEA_BOOK.forEach((idea, i) => {
     }
     const moves = results.map((r) => r.minMoves);
     assert.deepEqual(moves, IDEA_ROOMS[idea.id].map((room) => room.moves));
-    assert.deepEqual(moves, [...moves].sort((a, b) => a - b));
+    const scores = results.map((r) => Math.round(r.challenge.score * 10) / 10);
+    assert.deepEqual(scores, IDEA_ROOMS[idea.id].map((room) => room.challenge));
+    assert.deepEqual(scores, [...scores].sort((a, b) => a - b));
   });
 });
 
-test("the hardest rooms take as long as the book says", () => {
-  HARDEST_ROOMS.forEach((hard, i) => {
-    const room = rooms[rooms.length - HARDEST_ROOMS.length + i];
-    assert.equal(analyzeAndStudy(room, options).minMoves, hard.moves, hard.about);
-  });
-});
-
-test("the 4×4 table is right for no walls and one wall (every room checked)", () => {
-  const cells = Array.from({ length: 16 }, (_, c) => [c % 4, c >> 2]);
-  const longest = (kinds, walls) => {
-    let best = 0;
-    for (const wall of walls ? [0, 1, 5] : [-1]) {
-      // the other wall positions are mirror images
-      const tiles = [0, 1, 2, 3].map((y) => [0, 1, 2, 3].map((x) => (y * 4 + x === wall ? "wall" : "floor")));
-      const next = new Map();
-      const after = (state, key) => {
-        if (!next.has(key)) next.set(key, DIRECTION_ORDER.map((d) => step(state, d, options).state).map((s) => [serializeStateKey(s), s]));
-        return next.get(key);
-      };
-      cells.forEach((a, i) =>
-        cells.forEach((b, j) => {
-          if (i === j || i === wall || j === wall || (kinds[0] === kinds[1] && j < i)) return;
-          const start = createInitialState({
-            width: 4, height: 4, tiles, sockets: [],
-            blocks: [a, b].map(([x, y], k) => ({ x, y, box: kinds[k], glyph: "dot" })),
-          });
-          const goals = new Set();
-          const seen = new Set([serializeStateKey(start)]);
-          let layer = [[serializeStateKey(start), start]];
-          for (let depth = 0; layer.length; depth++) {
-            const coming = [];
-            for (const [key, state] of layer) {
-              const [only, other] = state.blocks;
-              if (!other && !goals.has(`${only.x},${only.y},${only.glyph}`)) {
-                goals.add(`${only.x},${only.y},${only.glyph}`);
-                best = Math.max(best, depth);
-              }
-              for (const entry of after(state, key)) if (!seen.has(entry[0])) { seen.add(entry[0]); coming.push(entry); }
-            }
-            layer = coming;
-          }
-        }),
-      );
-    }
-    return best;
-  };
-  const kinds = [["rounded", "rounded"], ["rounded", "sharp"], ["sharp", "sharp"]];
-  kinds.forEach((k, row) => {
-    for (const walls of [0, 1]) assert.equal(longest(k, walls), HARDEST_TABLE.rows[row].moves[walls], `${k} ${walls}`);
+test("the short but hard rooms are short and score very hard", () => {
+  HARD_ROOMS.forEach((hard, i) => {
+    const r = analyzeAndStudy(rooms[rooms.length - HARD_ROOMS.length + i], options);
+    assert.equal(r.minMoves, hard.moves);
+    assert.ok(r.minMoves <= 8);
+    assert.equal(challengeLabel(r.challenge.score), "very hard");
   });
 });
 

@@ -1,4 +1,4 @@
-import { HARDEST_ROOMS, IDEA_ROOMS } from "./book-levels.js";
+import { HARD_ROOMS, IDEA_ROOMS } from "./book-levels.js";
 import { IDEA_BOOK } from "./book.js";
 import { RULE_PRESETS, buildPack, normalizeRules } from "./rules.js";
 
@@ -786,7 +786,7 @@ function expandRoom({ rows, sockets, blocks }, name, index) {
   };
 }
 
-/** The rooms from the book of moves as one pack: a chapter per idea, then the hardest small rooms. */
+/** The rooms from the book of moves as one pack: a chapter per idea, then short rooms that score very hard. */
 function buildBookPack() {
   const { label, rules } = RULE_PRESETS.pairs;
   const rooms = [];
@@ -799,7 +799,7 @@ function buildBookPack() {
     });
   };
   for (const idea of IDEA_BOOK) addChapter(idea.name, IDEA_ROOMS[idea.id]);
-  addChapter("Hardest rooms", HARDEST_ROOMS);
+  addChapter("Short but hard", HARD_ROOMS);
   return {
     id: "book",
     name: "Book Levels",

@@ -1,25 +1,29 @@
 /**
  * Rooms for the book of moves, all played with the Pairs rules. `IDEA_ROOMS` has three per idea,
- * easy to hard, each checked to really use it (tests/ideas.test.js). `HARDEST_ROOMS` are rooms
- * with the longest shortest solution that exists for their size, walls and blocks.
+ * each checked to really use it (tests/ideas.test.js). `HARD_ROOMS` are short rooms that score
+ * very hard, found by changing random rooms step by step. `challenge` is the score that
+ * challenge.js gives the room, and each idea's rooms go from low to high.
  * Same compact format as starter-packs.js: each socket or block is [x, y, box, glyph].
  */
 export const IDEA_ROOMS = Object.freeze({
   gap: [
     {
       moves: 5,
+      challenge: 0.6,
       rows: ["....", "....", "....", "...."],
       sockets: [[0, 3, "any", "dot2h"]],
       blocks: [[2, 0, "sharp", "dot"], [1, 3, "sharp", "dot"]],
     },
     {
       moves: 8,
+      challenge: 1,
       rows: [".....", ".....", ".....", "....."],
       sockets: [[3, 0, "any", "dot2h"]],
       blocks: [[0, 0, "sharp", "dot"], [4, 3, "sharp", "dot"]],
     },
     {
       moves: 10,
+      challenge: 1.2,
       rows: [".....", ".#.#.", ".....", "....."],
       sockets: [[2, 1, "any", "dot2h"]],
       blocks: [[0, 0, "sharp", "dot"], [4, 3, "sharp", "dot"]],
@@ -28,18 +32,21 @@ export const IDEA_ROOMS = Object.freeze({
   "no-overtaking": [
     {
       moves: 8,
+      challenge: 5.5,
       rows: [".....", ".#...", "....."],
       sockets: [[2, 0, "any", "dot2v"], [0, 0, "any", "dot2h"]],
       blocks: [[3, 0, "rounded", "dot2v"], [4, 0, "sharp", "dot2h"]],
     },
     {
       moves: 15,
+      challenge: 6.9,
       rows: [".....", "#....", ".#...", "..#..", "....."],
       sockets: [[3, 0, "any", "dot2h"], [2, 0, "any", "dot2v"]],
       blocks: [[0, 0, "sharp", "dot2h"], [1, 0, "sharp", "dot2v"]],
     },
     {
       moves: 20,
+      challenge: 8.8,
       rows: ["....", "##..", "..#.", "....", "#..."],
       sockets: [[2, 0, "any", "dot2v"], [0, 0, "any", "dot2h"]],
       blocks: [[1, 0, "sharp", "dot2v"], [3, 0, "sharp", "dot2h"]],
@@ -47,19 +54,22 @@ export const IDEA_ROOMS = Object.freeze({
   ],
   spare: [
     {
-      moves: 5,
-      rows: [".#.", ".#.", "..."],
-      sockets: [[2, 1, "any", "dot2h"]],
-      blocks: [[0, 0, "rounded", "dot"], [1, 2, "rounded", "dot"], [2, 2, "rounded", "dot"]],
-    },
-    {
       moves: 8,
+      challenge: 0.8,
       rows: ["....", "....", "....", "...."],
       sockets: [[2, 3, "rounded", "dot2v"]],
       blocks: [[2, 2, "rounded", "dot"], [0, 0, "sharp", "dot"], [0, 1, "sharp", "dot"]],
     },
     {
+      moves: 5,
+      challenge: 1.2,
+      rows: [".#.", ".#.", "..."],
+      sockets: [[2, 1, "any", "dot2h"]],
+      blocks: [[0, 0, "rounded", "dot"], [1, 2, "rounded", "dot"], [2, 2, "rounded", "dot"]],
+    },
+    {
       moves: 11,
+      challenge: 5.2,
       rows: ["....", "....", "...."],
       sockets: [[0, 0, "any", "dot"], [2, 0, "any", "dot2h"]],
       blocks: [[2, 1, "rounded", "dot"], [0, 1, "rounded", "dot"], [1, 2, "rounded", "dot"], [3, 2, "sharp", "dot"]],
@@ -67,39 +77,45 @@ export const IDEA_ROOMS = Object.freeze({
   ],
   "three-in-lane": [
     {
-      moves: 4,
-      rows: [".....", "..#..", "....."],
-      sockets: [[1, 1, "any", "dot2v"], [4, 2, "any", "dot"]],
-      blocks: [[0, 1, "rounded", "dot"], [3, 2, "rounded", "dot"], [3, 0, "rounded", "dot"]],
-    },
-    {
       moves: 6,
+      challenge: 4.8,
       rows: [".....", "..#..", "....."],
       sockets: [[0, 2, "any", "dot2v"], [1, 2, "any", "dot"]],
       blocks: [[0, 1, "rounded", "dot"], [3, 2, "rounded", "dot"], [3, 0, "rounded", "dot"]],
     },
     {
       moves: 8,
+      challenge: 4.8,
       rows: ["...", ".#.", "#..", "...", "..."],
       sockets: [[0, 0, "any", "dot2v"], [0, 1, "any", "dot"]],
       blocks: [[2, 2, "rounded", "dot"], [2, 0, "rounded", "dot"], [0, 3, "rounded", "dot"]],
+    },
+    {
+      moves: 4,
+      challenge: 5.9,
+      rows: [".....", "..#..", "....."],
+      sockets: [[1, 1, "any", "dot2v"], [4, 2, "any", "dot"]],
+      blocks: [[0, 1, "rounded", "dot"], [3, 2, "rounded", "dot"], [3, 0, "rounded", "dot"]],
     },
   ],
   "first-swipe": [
     {
       moves: 5,
+      challenge: 3.4,
       rows: ["#..#", "....", "#..#", ".#.."],
       sockets: [[3, 1, "any", "dot2v"]],
       blocks: [[1, 1, "rounded", "dot"], [1, 0, "sharp", "dot"]],
     },
     {
       moves: 8,
+      challenge: 6.4,
       rows: ["....", "#..#", "...."],
       sockets: [[0, 0, "any", "dot"], [2, 0, "any", "dot2h"]],
       blocks: [[1, 2, "rounded", "dot"], [2, 2, "sharp", "dot"], [2, 1, "rounded", "dot"]],
     },
     {
       moves: 11,
+      challenge: 7.2,
       rows: ["....", "....", "...#"],
       sockets: [[2, 0, "any", "dot2h"], [3, 1, "any", "dot2v"]],
       blocks: [[2, 1, "rounded", "dot"], [0, 1, "sharp", "dot"], [1, 0, "rounded", "dot"], [0, 2, "sharp", "dot"]],
@@ -108,18 +124,21 @@ export const IDEA_ROOMS = Object.freeze({
   "wrong-way": [
     {
       moves: 4,
+      challenge: 0,
       rows: ["...", "...", "..."],
       sockets: [[2, 2, "any", "dot2v"]],
       blocks: [[1, 1, "sharp", "dot"], [2, 1, "rounded", "dot"]],
     },
     {
       moves: 7,
+      challenge: 2.6,
       rows: ["...", "...", "...", "..."],
       sockets: [[0, 1, "any", "dot2h"]],
       blocks: [[0, 3, "rounded", "dot"], [0, 2, "sharp", "dot"]],
     },
     {
       moves: 10,
+      challenge: 5.2,
       rows: ["...", ".#.", "...", "..."],
       sockets: [[1, 0, "any", "dot"], [2, 2, "any", "dot2v"]],
       blocks: [[1, 3, "rounded", "dot"], [2, 3, "rounded", "dot"], [0, 0, "sharp", "dot"]],
@@ -128,18 +147,21 @@ export const IDEA_ROOMS = Object.freeze({
   "wrong-partner": [
     {
       moves: 5,
+      challenge: 3.1,
       rows: ["...", "...", "..."],
       sockets: [[2, 1, "any", "dot2h"], [1, 2, "any", "dot"]],
       blocks: [[1, 0, "rounded", "dot"], [0, 1, "rounded", "dot"], [2, 2, "sharp", "dot"]],
     },
     {
       moves: 8,
+      challenge: 3.5,
       rows: [".....", ".....", "....."],
       sockets: [[1, 0, "any", "dot"], [4, 0, "any", "dot2h"]],
       blocks: [[4, 1, "sharp", "dot"], [3, 0, "rounded", "dot"], [2, 2, "rounded", "dot"]],
     },
     {
       moves: 11,
+      challenge: 9,
       rows: ["#...", "....", "....", "...."],
       sockets: [[1, 0, "any", "dot2h"], [3, 2, "any", "dot"]],
       blocks: [[1, 1, "rounded", "dot"], [2, 0, "sharp", "dot"], [2, 2, "sharp", "dot"], [3, 3, "rounded", "dot"]],
@@ -148,18 +170,21 @@ export const IDEA_ROOMS = Object.freeze({
   "borrowed-wall": [
     {
       moves: 5,
+      challenge: 2.6,
       rows: ["...", "...", "..."],
       sockets: [[0, 1, "any", "dot2v"], [0, 2, "any", "dot2h"]],
       blocks: [[1, 2, "rounded", "dot"], [2, 0, "rounded", "dot"], [1, 0, "rounded", "dot"], [2, 2, "sharp", "dot"]],
     },
     {
       moves: 8,
+      challenge: 3.1,
       rows: ["...", "...", ".#."],
       sockets: [[0, 0, "any", "dot2h"], [1, 0, "any", "dot2v"]],
       blocks: [[2, 0, "rounded", "dot"], [0, 1, "rounded", "dot"], [0, 2, "rounded", "dot"], [1, 1, "rounded", "dot"]],
     },
     {
       moves: 11,
+      challenge: 5.9,
       rows: ["...", "..#", "...", "#.#", "..."],
       sockets: [[1, 0, "any", "dot2h"], [2, 0, "any", "dot2v"]],
       blocks: [[0, 0, "rounded", "dot"], [0, 4, "rounded", "dot"], [1, 4, "rounded", "dot"], [1, 3, "sharp", "dot"]],
@@ -167,59 +192,68 @@ export const IDEA_ROOMS = Object.freeze({
   ],
   "launch-spot": [
     {
+      moves: 12,
+      challenge: 1.8,
+      rows: ["...", "#..", ".#.", "..."],
+      sockets: [[0, 3, "sharp", "dot2v"]],
+      blocks: [[2, 2, "rounded", "dot"], [0, 2, "sharp", "dot"]],
+    },
+    {
       moves: 6,
+      challenge: 2.5,
       rows: ["...", "...", "...", "..."],
       sockets: [[0, 3, "sharp", "dot2v"]],
       blocks: [[1, 1, "rounded", "dot"], [2, 0, "rounded", "dot"], [1, 2, "sharp", "dot"]],
     },
     {
       moves: 9,
+      challenge: 2.5,
       rows: ["....", "....", "....", "....", "...."],
       sockets: [[0, 4, "sharp", "dot2v"]],
       blocks: [[1, 4, "sharp", "dot"], [1, 3, "rounded", "dot"], [2, 0, "rounded", "dot"]],
-    },
-    {
-      moves: 12,
-      rows: ["...", "#..", ".#.", "..."],
-      sockets: [[0, 3, "sharp", "dot2v"]],
-      blocks: [[2, 2, "rounded", "dot"], [0, 2, "sharp", "dot"]],
     },
   ],
   "net-move": [
     {
       moves: 5,
+      challenge: 1.1,
       rows: ["...", "...", "..#"],
       sockets: [[0, 2, "sharp", "dot2h"]],
       blocks: [[1, 2, "sharp", "dot"], [2, 1, "rounded", "dot"]],
     },
     {
-      moves: 8,
-      rows: [".....", "..#..", ".#...", "....."],
-      sockets: [[0, 1, "rounded", "dot2v"]],
-      blocks: [[3, 1, "sharp", "dot"], [3, 3, "rounded", "dot"]],
-    },
-    {
       moves: 11,
+      challenge: 1.5,
       rows: [".#..", "....", "....", "....", "..#."],
       sockets: [[0, 0, "any", "dot"], [0, 1, "any", "dot2h"]],
       blocks: [[0, 2, "rounded", "dot"], [2, 0, "rounded", "dot"], [3, 1, "rounded", "dot"]],
+    },
+    {
+      moves: 8,
+      challenge: 6.5,
+      rows: [".....", "..#..", ".#...", "....."],
+      sockets: [[0, 1, "rounded", "dot2v"]],
+      blocks: [[3, 1, "sharp", "dot"], [3, 3, "rounded", "dot"]],
     },
   ],
   "key-board": [
     {
       moves: 5,
+      challenge: 0.4,
       rows: ["..#", "...", "..."],
       sockets: [[0, 1, "any", "dot2v"]],
       blocks: [[0, 0, "rounded", "dot"], [2, 1, "rounded", "dot"]],
     },
     {
       moves: 9,
+      challenge: 3.7,
       rows: ["...", "...", "...", "#.#", "..."],
       sockets: [[2, 4, "any", "dot2v"]],
       blocks: [[1, 1, "rounded", "dot"], [0, 2, "sharp", "dot"]],
     },
     {
       moves: 11,
+      challenge: 10,
       rows: [".....", "....#", ".....", ".....", "....."],
       sockets: [[3, 4, "rounded", "dot2v"]],
       blocks: [[4, 4, "sharp", "dot"], [4, 2, "rounded", "dot"]],
@@ -228,38 +262,44 @@ export const IDEA_ROOMS = Object.freeze({
   "two-rooms": [
     {
       moves: 8,
+      challenge: 4.8,
       rows: ["...", ".##", "...", "###", "...", "...", "..."],
       sockets: [[0, 0, "any", "dot2v"], [2, 4, "any", "dot2h"]],
       blocks: [[1, 0, "sharp", "dot"], [0, 1, "rounded", "dot"], [1, 6, "rounded", "dot"], [2, 6, "sharp", "dot"]],
     },
     {
-      moves: 15,
-      rows: ["....", "..#.", "....", "####", "....", "....", "##.."],
-      sockets: [[1, 2, "any", "dot2h"], [3, 4, "any", "dot2h"]],
-      blocks: [[1, 1, "rounded", "dot"], [0, 1, "sharp", "dot"], [3, 5, "rounded", "dot"], [2, 5, "sharp", "dot"]],
-    },
-    {
       moves: 19,
+      challenge: 8.9,
       rows: ["....", "....", "...#", "####", "....", "...#", "...."],
       sockets: [[2, 2, "any", "dot2h"], [2, 4, "any", "dot2h"]],
       blocks: [[0, 1, "rounded", "dot"], [3, 1, "sharp", "dot"], [0, 5, "sharp", "dot"], [2, 5, "rounded", "dot"]],
+    },
+    {
+      moves: 15,
+      challenge: 9.5,
+      rows: ["....", "..#.", "....", "####", "....", "....", "##.."],
+      sockets: [[1, 2, "any", "dot2h"], [3, 4, "any", "dot2h"]],
+      blocks: [[1, 1, "rounded", "dot"], [0, 1, "sharp", "dot"], [3, 5, "rounded", "dot"], [2, 5, "sharp", "dot"]],
     },
   ],
   "open-goal": [
     {
       moves: 5,
+      challenge: 0.8,
       rows: ["....", "....", "...."],
       sockets: [[2, 1, "sharp", "dot2h"]],
       blocks: [[0, 1, "rounded", "dot"], [3, 1, "sharp", "dot"]],
     },
     {
       moves: 8,
+      challenge: 4,
       rows: [".....", ".....", "....."],
       sockets: [[3, 1, "any", "dot2h"]],
       blocks: [[4, 2, "sharp", "dot"], [1, 2, "rounded", "dot"]],
     },
     {
       moves: 11,
+      challenge: 9.8,
       rows: ["....", "....", "....", "...."],
       sockets: [[1, 1, "any", "dot2v"], [1, 2, "any", "dot2h"]],
       blocks: [[2, 2, "rounded", "dot"], [0, 1, "rounded", "dot"], [2, 1, "sharp", "dot"], [3, 1, "sharp", "dot"]],
@@ -267,61 +307,61 @@ export const IDEA_ROOMS = Object.freeze({
   ],
 });
 
-export const HARDEST_ROOMS = Object.freeze([
+export const HARD_ROOMS = Object.freeze([
+  {
+    moves: 4,
+    challenge: 10,
+    rows: ["#....", ".....", ".....", "....."],
+    sockets: [[3, 1, "any", "dot2h"], [4, 1, "any", "dot2v"]],
+    blocks: [[2, 3, "rounded", "dot"], [4, 2, "rounded", "dot"], [2, 1, "sharp", "dot"], [1, 0, "rounded", "dot"]],
+  },
+  {
+    moves: 5,
+    challenge: 9.6,
+    rows: ["...", "...", "..."],
+    sockets: [[0, 2, "any", "dot2v"], [1, 1, "any", "dot2h"]],
+    blocks: [[1, 0, "sharp", "dot"], [2, 2, "sharp", "dot"], [0, 0, "rounded", "dot"], [2, 1, "sharp", "dot"]],
+  },
+  {
+    moves: 5,
+    challenge: 10,
+    rows: ["...", "#..", "...", "...", "..."],
+    sockets: [[1, 1, "any", "dot2h"], [2, 4, "any", "dot2v"]],
+    blocks: [[0, 3, "rounded", "dot"], [0, 0, "rounded", "dot"], [1, 2, "sharp", "dot"], [2, 0, "rounded", "dot"]],
+  },
+  {
+    moves: 6,
+    challenge: 10,
+    rows: ["...", "#..", "...", "...", "..."],
+    sockets: [[2, 2, "any", "dot2v"], [1, 4, "any", "dot"]],
+    blocks: [[1, 2, "rounded", "dot"], [1, 3, "sharp", "dot"], [0, 3, "sharp", "dot"]],
+  },
+  {
+    moves: 6,
+    challenge: 10,
+    rows: [".#..", "....", "....", "...."],
+    sockets: [[0, 1, "any", "dot2v"], [0, 3, "any", "dot"]],
+    blocks: [[0, 0, "sharp", "dot"], [3, 1, "sharp", "dot"], [2, 0, "rounded", "dot"]],
+  },
   {
     moves: 7,
-    about: "4×4, 1 wall, 2 rounded",
-    rows: [".#..", "....", "....", "...."],
-    sockets: [[2, 3, "any", "dot2v"]],
-    blocks: [[0, 1, "rounded", "dot"], [1, 1, "rounded", "dot"]],
+    challenge: 10,
+    rows: [".....", ".....", ".....", "....."],
+    sockets: [[2, 2, "any", "dot2v"], [4, 2, "any", "dot"]],
+    blocks: [[4, 1, "sharp", "dot"], [4, 0, "rounded", "dot"], [2, 1, "sharp", "dot"]],
   },
   {
-    moves: 10,
-    about: "4×4, 2 walls, 2 rounded",
-    rows: ["#...", "....", "...#", "...."],
-    sockets: [[1, 3, "any", "dot2h"]],
-    blocks: [[0, 1, "rounded", "dot"], [0, 3, "rounded", "dot"]],
+    moves: 8,
+    challenge: 10,
+    rows: ["....", "....", "...#"],
+    sockets: [[2, 0, "any", "dot2h"], [0, 0, "any", "dot"]],
+    blocks: [[1, 0, "sharp", "dot"], [1, 1, "rounded", "dot"], [0, 1, "sharp", "dot"]],
   },
   {
-    moves: 10,
-    about: "5×5, no walls, 1 rounded, 1 sharp",
-    rows: [".....", ".....", ".....", ".....", "....."],
-    sockets: [[1, 2, "any", "dot2v"]],
-    blocks: [[0, 0, "rounded", "dot"], [4, 0, "sharp", "dot"]],
-  },
-  {
-    moves: 11,
-    about: "4×4, no walls, 2 rounded, 1 sharp",
-    rows: ["....", "....", "....", "...."],
-    sockets: [[3, 3, "any", "dot2v"]],
-    blocks: [[0, 0, "rounded", "dot"], [1, 0, "rounded", "dot"], [0, 3, "sharp", "dot"]],
-  },
-  {
-    moves: 14,
-    about: "4×4, 1 wall, 3 rounded",
-    rows: [".#..", "....", "....", "...."],
-    sockets: [[3, 2, "any", "dot2v"]],
-    blocks: [[2, 0, "rounded", "dot"], [3, 0, "rounded", "dot"], [3, 1, "rounded", "dot"]],
-  },
-  {
-    moves: 15,
-    about: "5×5, 1 wall, 2 sharp",
-    rows: ["#....", ".....", ".....", ".....", "....."],
-    sockets: [[3, 4, "any", "dot2h"]],
-    blocks: [[4, 3, "sharp", "dot"], [4, 4, "sharp", "dot"]],
-  },
-  {
-    moves: 21,
-    about: "4×4, 3 walls, 2 rounded",
-    rows: [".#..", "...#", "#...", "...."],
-    sockets: [[1, 1, "any", "dot2v"]],
-    blocks: [[2, 0, "rounded", "dot"], [3, 0, "rounded", "dot"]],
-  },
-  {
-    moves: 21,
-    about: "5×5, 3 walls, 2 rounded",
-    rows: [".#...", "....#", "#....", ".....", "....."],
-    sockets: [[1, 1, "any", "dot2v"]],
-    blocks: [[2, 0, "rounded", "dot"], [4, 0, "rounded", "dot"]],
+    moves: 8,
+    challenge: 10,
+    rows: ["...", "...", "...", "...", "..."],
+    sockets: [[1, 2, "any", "dot2v"], [2, 2, "any", "dot"]],
+    blocks: [[1, 0, "sharp", "dot"], [2, 3, "sharp", "dot"], [2, 4, "rounded", "dot"]],
   },
 ]);
