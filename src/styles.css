@@ -2620,6 +2620,111 @@ body.is-dragging-room * {
 .book-body p {
   margin: 0;
 }
+.book-tabs {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--panel-border);
+  overflow-x: auto;
+}
+.book-tab {
+  flex: none;
+  padding: 7px 13px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.book-tab[aria-pressed="true"] {
+  background: var(--accent-bg);
+  border-color: var(--accent-bg);
+  color: var(--accent-text);
+}
+.book-body .book-intro {
+  max-width: 68ch;
+  margin-bottom: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.book-grid.is-wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr));
+  margin-bottom: 14px;
+}
+.book-card .book-claim {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.book-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.book-level {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid var(--panel-border);
+  border-radius: 9px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.book-level:hover {
+  border-color: var(--text);
+}
+.book-level canvas {
+  border-radius: 5px;
+}
+.book-levels.is-loose .book-level {
+  width: 138px;
+}
+.book-table-wrap {
+  overflow-x: auto;
+}
+.book-table {
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.book-table th,
+.book-table td {
+  padding: 8px 13px;
+  border-bottom: 1px solid var(--panel-border);
+  text-align: right;
+}
+.book-table th:first-child {
+  padding-left: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+.book-table .is-top {
+  font-weight: 700;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+.book-lessons {
+  max-width: 68ch;
+  margin: 14px 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.note-idea {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
 .book-group {
   margin: 20px 0 10px;
   font-size: 15px;
@@ -2684,6 +2789,9 @@ body.is-dragging-room * {
   }
 }
 @media (max-width: 960px) {
+  .book-tab {
+    min-height: 40px;
+  }
   .book-dialog {
     width: 100vw;
   }

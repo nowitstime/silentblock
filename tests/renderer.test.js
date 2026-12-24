@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createInitialState, step } from "../src/engine.js";
-import { BoardRenderer, prepareTransition } from "../src/renderer.js";
+import { BoardRenderer, drawRoomThumb, prepareTransition } from "../src/renderer.js";
 
 // Minimal 2D-context stub that records the start point of every path (block outlines begin with moveTo).
 function createRecordingRenderer() {
@@ -47,4 +47,19 @@ describe("renderer.js — merge animation", () => {
     const tilesDrawn = pathStarts.map(([x]) => Math.floor(x / 100)).sort();
     assert.deepEqual(tilesDrawn, [1, 3], "at t=0 both blocks must be drawn at their starting tiles");
   });
+});
+
+it("room pictures of long rooms never draw a glyph with a negative size", () => {
+  const radii = [];
+  const ctx = new Proxy({}, { get: (_, key) => (key === "arc" ? (x, y, r) => radii.push(r) : () => {}), set: () => true });
+  const canvas = { style: {}, getContext: () => ctx };
+  for (const length of [7, 12]) {
+    const room = {
+      width: length, height: 1, tiles: [Array(length).fill("floor")], sockets: [],
+      blocks: [{ x: 0, y: 0, box: "rounded", glyph: "dot" }],
+    };
+    drawRoomThumb(canvas, room, "void");
+  }
+  assert.ok(radii.length > 0);
+  assert.ok(radii.every((r) => r > 0));
 });

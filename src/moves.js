@@ -1,5 +1,6 @@
 import { BOXES, DIRECTIONS, DIRECTION_ORDER, TILES } from "./constants.js";
 import { checkWin, createInitialState, isSocketSatisfied, serializeStateKey, step } from "./engine.js";
+import { findIdeas } from "./ideas.js";
 import { DEFAULT_RECIPES, matchRecipe } from "./recipes.js";
 import { analyzeLevel } from "./solver.js";
 
@@ -276,7 +277,7 @@ function winnable(level, options, maxStates) {
   return false;
 }
 
-/** Full solver analysis plus, for solvable levels, `study` (see `studyLevel`). */
+/** Full solver analysis plus, for solvable levels, `study` (see `studyLevel`) and `ideas` (see `findIdeas`). */
 export function analyzeAndStudy(level, options = {}) {
   const result = analyzeLevel(level, options);
   if (result.status !== "solvable") return result;
@@ -286,5 +287,6 @@ export function analyzeAndStudy(level, options = {}) {
     sharpSteps: options.sharpSteps ?? 1,
     inheritBox: options.inheritBox ?? "moving",
   };
-  return { ...result, study: studyLevel(level, result.moves, rules) };
+  const study = studyLevel(level, result.moves, rules);
+  return { ...result, study, ideas: study.needed ? findIdeas(level, result.moves, study, rules) : null };
 }

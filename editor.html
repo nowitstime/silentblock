@@ -11,7 +11,7 @@
       // Keep MODULES in step with src/ (tests/cache-busting.test.js checks it).
       (function () {
         var v = Date.parse(document.lastModified) || Date.now();
-        var MODULES = ["book.js", "brush.js", "chapters.js", "constants.js", "editor-book.js", "editor-brush.js", "editor.js", "engine.js", "game.js", "input.js", "levels.js", "moves.js", "packs.js", "playback.js", "recipes.js", "renderer.js", "rules.js", "solver-client.js", "solver.js", "starter-packs.js"];
+        var MODULES = ["book-levels.js", "book.js", "brush.js", "chapters.js", "constants.js", "editor-book.js", "editor-brush.js", "editor.js", "engine.js", "game.js", "ideas.js", "input.js", "levels.js", "moves.js", "packs.js", "playback.js", "recipes.js", "renderer.js", "rules.js", "solver-client.js", "solver.js", "starter-packs.js"];
         var imports = {};
         MODULES.forEach(function (m) {
           imports["./src/" + m] = "./src/" + m + "?v=" + v;
@@ -278,6 +278,7 @@
         <span class="rules-dialog-sub">What levels can ask of a player</span>
         <button class="btn btn-sm" type="button" data-close-dialog>Done</button>
       </div>
+      <div id="book-tabs" class="book-tabs" role="group" aria-label="Book sections"></div>
       <div id="book-body" class="book-body"></div>
     </dialog>
 

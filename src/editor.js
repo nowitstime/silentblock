@@ -1548,14 +1548,22 @@ solverCancelBtn.addEventListener("click", () => {
 
 // Book of moves, and the hidden notes on what the selected room tests
 const bookDialogEl = document.getElementById("book-dialog");
+const bookPack = STARTER_PACKS.find((p) => p.id === "book");
 const book = createBook({
   dialog: bookDialogEl,
   body: document.getElementById("book-body"),
+  tabs: document.getElementById("book-tabs"),
   notes: document.getElementById("level-notes"),
   notesBody: document.getElementById("level-notes-body"),
   getTheme: () => activeThemeId,
   getRooms: () => rooms.map((room, index) => ({ index, label: String(room.id), result: cachedResult(room) })),
+  getBookRooms: () => bookPack.pack.rooms,
   onOpenRoom: (index) => selectRoom(index),
+  onOpenBookRoom: (index) => {
+    // Edits to the book's levels live in their own saved copy, so this always shows the original
+    if (packStore.starterId !== bookPack.id) openStarterPack(bookPack);
+    selectRoom(index);
+  },
 });
 
 const cloneRoom = (room) => JSON.parse(JSON.stringify(room));

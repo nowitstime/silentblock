@@ -1,6 +1,141 @@
 import { BOXES, GLYPHS, SOCKET_BOXES, TILES } from "./constants.js";
 
 /**
+ * Ideas: what follows once the basic moves are combined. The ids match what `ideas.js` detects,
+ * and `IDEA_ROOMS` in book-levels.js has rooms for each.
+ *
+ * - claim: the idea in one line; why: the reasoning; checked: what was verified by computer
+ * - make: how to build a level from it
+ * - note(details): the same idea said about one level, used in level descriptions
+ * Ordered so that the ones a level is most likely *about* come first.
+ */
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const ARROWS = { up: "↑", right: "→", down: "↓", left: "←" };
+
+export const IDEA_BOOK = Object.freeze([
+  {
+    id: "two-rooms", name: "Two rooms, one hand",
+    claim: "Wall off a room into two halves. Each half can be trivial and the whole can still be very hard.",
+    why: "One swipe moves both halves. A swipe that helps one side disturbs the other, so the player needs a single run of swipes that solves both and leaves both solved at the same moment.",
+    checked: "Longest found in a search: halves that take 3 and 4 swipes alone need 27 together.",
+    make: "Take two easy levels of the same width, stack them with a wall between, and solve again. Look for pairs where the total jumps.",
+    note: (d) => `the board is two separate rooms. Alone they take ${d.alone.join(" and ")} swipes, together ${d.together}`,
+  },
+  {
+    id: "no-overtaking", name: "No overtaking",
+    claim: "Two blocks in the same lane can never pass each other.",
+    why: "A swipe pushes everything in a lane the same way, so the order stays. To swap two blocks, one has to leave the lane, let the other by, and come back in on the other side.",
+    checked: "Longest found in a search: 32 swipes to swap two blocks in a small room with 4 walls.",
+    make: "Put two different blocks in one row and their goals in the same row the other way round. Then place walls so there is only one side pocket.",
+    note: () => "two blocks have to swap order in their own lane, so one must step out of it",
+  },
+  {
+    id: "three-in-lane", name: "Rounded blocks forget",
+    claim: "With only rounded blocks, swiping left and then right gives the same board as just swiping right.",
+    why: "Rounded blocks always slide until stopped, so the second swipe wipes out the first. The player really has two choices each time, not four, and swipes alternate between across and up-down. Two things break this: a sharp block, or three dots in one lane, where the first swipe decides which two merge.",
+    checked: "566,680 random boards without three dots in a lane: no exceptions. With three in a lane, 24% came out different.",
+    make: "Use only rounded blocks, so players learn that going back is pointless. Then put three dots in one lane and make going back the answer.",
+    note: () => "all blocks are rounded, where swiping back is normally pointless, but here it is needed because three dots share a lane",
+  },
+  {
+    id: "launch-spot", name: "Launch spot",
+    claim: "After the last merge, one block is alone. Where it was made decides whether it can still get home.",
+    why: "A lone rounded block has very few places it can stop, so most spots lead nowhere. Working backwards from the goal gives the short list of spots that do. The real question is where to merge, not how.",
+    checked: "In 1% of generated levels the pair can be made in three or more places, only one works, and the trip home still takes 3 swipes or more.",
+    make: "Place the goal, then walk backwards from it to find the one cell a pair can start from. Let the easy merges happen everywhere else.",
+    note: (d) => `the pair can be made in ${d.places} places, but only column ${d.x + 1}, row ${d.y + 1} leads to the goal`,
+  },
+  {
+    id: "gap", name: "The gap is a debt",
+    claim: "Two sharp blocks N tiles apart need a wall to hold one of them at least N times before they merge.",
+    why: "Count the tiles between them across plus up-down. A swipe that moves both leaves that number alone. It only changes when one is held, and then by exactly 1. So the number of holds is N, or N plus an even number.",
+    checked: "4,000 random two-sharp boards played until they merged: never fewer than N holds, and never off by an odd number.",
+    make: "You can set the length of the level by choosing the gap. Put few walls in, so each hold has to be earned.",
+    note: (d) => `the two sharp blocks start ${d.distance} tiles apart, so a wall has to hold one of them at least ${d.distance} times`,
+  },
+  {
+    id: "borrowed-wall", name: "Borrowed wall",
+    claim: "Every merge costs you a block to stop against.",
+    why: "A block that waits to be merged is also a wall you can move. Once it merges, that wall is gone. So stops that need it have to come first, and that puts the merges in a fixed order.",
+    checked: "In 5% of generated levels a block has to stop another one before it is merged itself.",
+    make: "Put an easy merge in plain sight. Make a later stop depend on one of its two blocks.",
+    note: (d) => `one block has to stop another (swipe ${d.stop}) before it is used up in a merge (swipe ${d.merge})`,
+  },
+  {
+    id: "first-swipe", name: "The start is used once",
+    claim: "Most starting boards can never be reached again.",
+    why: "Rounded blocks in open floor only sit there because you put them there. After one swipe that spot is lost. If the start holds something useful, the first swipe has to use it.",
+    checked: "In 74% of generated Pairs levels, no series of swipes brings the start back.",
+    make: "Start a block somewhere it could never stop by itself, and make that spot matter. Three first swipes then lose, and only one works.",
+    note: (d) => `only one first swipe works, the other ${d.lost} lose, and the start can't be reached again`,
+  },
+  {
+    id: "key-board", name: "Key position",
+    claim: "Some levels have one board that every solution must pass through.",
+    why: "Remove that board from the map of all positions and no way to win is left. It cuts the level in two: first find a way to the position, then find the way out of it. This is often where a level clicks.",
+    checked: "20% of generated levels have a key position with several ways into it.",
+    make: "Start from the key position and solve onwards from there. Then run it backwards to find a start from which it isn't obvious.",
+    note: (d) => `every solution passes through the board you get after swipe ${d.after}, and there are ${d.entries} ways into it`,
+  },
+  {
+    id: "spare", name: "Count the dots",
+    claim: "Dots minus what the goals need is what will be left over, and nothing can change it.",
+    why: "Each merge turns two dots into one pair and nothing splits a pair. With an odd number of dots, one always stays single. So you can tell before the first swipe whether a block is spare.",
+    checked: "150,000 random games: the number of single dots never changed from odd to even or back.",
+    make: "Add exactly one spare dot. It can be a tool (a wall you can move) or a trap (the wrong partner), and the player has to find out which.",
+    note: (d) => `the goals leave ${plural(d.spare, "dot")} over, so something here is a tool or a trap`,
+  },
+  {
+    id: "open-goal", name: "Goal in the open",
+    claim: "Nothing stops on a goal with no wall beside it, except in three ways.",
+    why: "A slide goes straight over it. What can stop there is a sharp block after its one step, a rounded block resting against another block, or a merge happening on that spot. So the goal tells the player what kind of finish to look for.",
+    checked: "24% of generated levels have a goal like this.",
+    make: "Pick one of the three ways and take away the other two. With no sharp blocks and one goal, the finish has to be a block or a merge.",
+    note: (d) => `${d.goals === 1 ? "a goal has" : `${d.goals} goals have`} no wall beside ${d.goals === 1 ? "it" : "them"}, so only a block, a merge or a sharp step can stop there`,
+  },
+  {
+    id: "wrong-partner", name: "Wrong partner",
+    claim: "Dots look the same, but only one choice of partners wins.",
+    why: "Three dots can couple in 3 ways, and four dots can make two couples in 3 ways. The rules treat the dots alike, but their places don't. Players take the nearest partner first.",
+    checked: "In 40% of generated levels only one choice of partners can win.",
+    make: "Put two dots next to each other that must not merge. Give each a partner further away.",
+    note: (d) => `the dots can pair up in ${d.possible} ways and only one of them wins`,
+  },
+  {
+    id: "wrong-way", name: "Right pair, wrong way",
+    claim: "The same two dots make a different pair depending on which way they meet, and it can't be undone.",
+    why: "Across gives a side-by-side pair and up-down gives a stacked one. Swiping right then down is not the same as down then right, because the first one that merges settles it.",
+    checked: "In 43% of generated levels a losing merge is there on the very first swipe.",
+    make: "Line two dots up so they are ready to merge, then ask for the other pair. The level becomes about turning them without touching.",
+    note: (d) => `a merge is waiting on the first swipe (${d.directions.map((x) => ARROWS[x]).join(" or ")}), but it makes the wrong pair`,
+  },
+  {
+    id: "net-move", name: "Loop that moves one",
+    claim: "A loop of swipes can put everything back where it was, except one block.",
+    why: "Every swipe moves everything, so moving a single block takes a trick. In a loop, the other blocks go around and come home while one gets caught along the way. It is the same idea as the move sequences used on a Rubik's cube.",
+    checked: "44% of shortest solutions to generated levels contain one.",
+    make: "Find a loop that shifts one block by one tile. Then set the goal so the player needs it once, and later twice.",
+    note: (d) => `swipes ${d.from} to ${d.to} bring everything back except one block`,
+  },
+]);
+
+/** Longest shortest solution that exists in a 4×4 room with two dots and one goal, by number of walls. */
+export const HARDEST_TABLE = Object.freeze({
+  walls: [0, 1, 2, 3, 4, 5],
+  rows: [
+    { label: "Two rounded", moves: [2, 7, 10, 21, 18, 17] },
+    { label: "One of each", moves: [8, 9, 13, 18, 19, 20] },
+    { label: "Two sharp", moves: [8, 11, 11, 13, 13, 12] },
+  ],
+  lessons: [
+    "Walls are what makes rounded blocks hard. With none, nothing takes more than 2 swipes. Three walls can take 21.",
+    "More walls after that don't help. For two rounded dots, 3 walls beats both 4 and 5.",
+    "Bigger isn't harder either. A 5×5 room with 3 walls also tops out at 21.",
+    "With no walls, one or two, use at least one sharp block. Rounded blocks alone stay easy there.",
+  ],
+});
+
+/**
  * The book of moves: a glossary of what levels can ask of a player, for the designer.
  * The ids match what `moves.js` detects.
  *
@@ -166,7 +301,7 @@ const listWords = (words) =>
 
 /**
  * Turn a solver result with a `study` (see `analyzeAndStudy`) into the designer's notes on a level.
- * Returns `{ text, main, needed, optional }`: a few sentences, the ids of the moves at the heart of
+ * Returns `{ ideas, text, main, needed, optional }`: the deeper ideas in it, a few sentences, the ids of the moves at the heart of
  * the level (the rarest needed ones), the other needed ids, and ids the shortest solution makes
  * without having to. Returns null when there is no study.
  */
@@ -179,9 +314,14 @@ export function describeLevel(result) {
   const main = needed.slice(0, needed.length > 3 ? 2 : 1);
   const rest = needed.slice(main.length);
   const lines = [];
+  const ideas = IDEA_BOOK.filter((idea) => result.ideas?.[idea.id]).map((idea) => ({
+    id: idea.id,
+    name: idea.name,
+    text: idea.note(result.ideas[idea.id]),
+  }));
   if (main.length) {
-    lines.push(`The main idea: ${bookEntry(main[0]).ask}.`);
-    if (main[1]) lines.push(`The second idea: ${bookEntry(main[1]).ask}.`);
+    lines.push(`The main move: ${bookEntry(main[0]).ask}.`);
+    if (main[1]) lines.push(`The second move: ${bookEntry(main[1]).ask}.`);
     if (rest.length) lines.push(`It also needs ${listWords(rest.map((id) => bookEntry(id).name))}.`);
   } else if (study.needed) {
     lines.push("No single move is forced here: there is a way around each one.");
@@ -191,5 +331,5 @@ export function describeLevel(result) {
   if (study.wrongMerges === true) lines.push("Merging at the wrong time or place can lose the level.");
   if (study.wrongMerges === false) lines.push("No merge can lose the level, so it is safe to experiment.");
   if (result.stats?.fanOut === 1) lines.push("Only one of the first swipes can still win.");
-  return { text: lines.join(" "), main, needed: rest, optional };
+  return { ideas, text: lines.join(" "), main, needed: rest, optional };
 }

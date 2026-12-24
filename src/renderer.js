@@ -372,7 +372,8 @@ function drawBlock(ctx, { x, y, box, glyph, scale = 1 }, layout, theme) {
   const { originX, originY, tileSize } = layout;
   const cx = originX + (x + 0.5) * tileSize;
   const cy = originY + (y + 0.5) * tileSize;
-  const inset = Math.max(3, tileSize * 0.11);
+  // Room pictures use tiny tiles, where a fixed 3px inset would leave no block at all
+  const inset = Math.min(Math.max(3, tileSize * 0.11), tileSize * 0.2);
   const baseSize = tileSize - inset * 2;
   const size = baseSize * scale;
   const left = cx - size / 2;
