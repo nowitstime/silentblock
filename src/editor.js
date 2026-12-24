@@ -43,7 +43,8 @@ import { BoardRenderer, DEFAULT_WALL_STYLE, WALL_STYLES, drawRoomThumb, setMotio
 import { eraseAt, eraseLayerAt, pickStampAt } from "./brush.js";
 import { createBook } from "./editor-book.js";
 import { createBrushPanel } from "./editor-brush.js";
-import { FIRST_PACK_NAME, createPackStore } from "./packs.js";
+import { createPackSwitcher, listPackGroups, openPackRef, resolvePackRef } from "./pack-switcher.js";
+import { FIRST_PACK_NAME, browserStorage, createPackStore, unpack } from "./packs.js";
 import { createSolverClient } from "./solver-client.js";
 import { STARTER_PACKS } from "./starter-packs.js";
 import {
@@ -88,16 +89,8 @@ function backupRawRooms(raw) {
 }
 
 // Saved packs. The open pack's own key is the master copy; the ROOMS / CHAPTERS /
-// RULES keys mirror it, because that is where the game (?pack=editor) reads.
-const packStore = createPackStore(
-  (() => {
-    try {
-      return localStorage;
-    } catch {
-      return null; // storage blocked: the editor still works, it just can't save
-    }
-  })(),
-);
+// RULES keys mirror it, because that is where the loaders below read.
+const packStore = createPackStore(browserStorage());
 
 const openStarter = () => STARTER_PACKS.find((p) => p.id === packStore.starterId) ?? null;
 // The open starter's content as loaded. While it still matches, there is nothing to save.
@@ -411,7 +404,8 @@ function clearAutoPlay() {
 }
 
 function updatePlayPackLink() {
-  playPackLinkEl.href = `./index.html?pack=editor&theme=${encodeURIComponent(activeThemeId)}`;
+  const pack = encodeURIComponent(openPackRef(packStore) ?? "editor");
+  playPackLinkEl.href = `./index.html?pack=${pack}&theme=${encodeURIComponent(activeThemeId)}`;
 }
 
 function renderThemePills() {
@@ -1927,17 +1921,6 @@ const packHistories = new Map(); // pack id -> its undo / redo stacks, so undo n
 const openPackName = () =>
   openStarter()?.name ?? packStore.list().find((p) => p.id === packStore.activeId)?.name ?? FIRST_PACK_NAME;
 
-/** A saved pack's ruleset library and rooms, cleaned the same way as an import. */
-function unpack(pack) {
-  const { rooms: rawRooms, rules: packRules, rulesets, chapters: rawChapters } = splitPack(pack);
-  const packRooms = rawRooms.map((r, i) => normalizeLevel(r, i)).filter((r) => validateLevel(r).valid);
-  return {
-    rooms: packRooms,
-    chapters: normalizeChapters(rawChapters, packRooms.length),
-    library: rulesets ?? createRulesetLibrary(packRules ?? createDefaultRules()),
-  };
-}
-
 function describePack({ rooms: packRooms, library: sets }) {
   return `${plural(packRooms.length, "room")} · ${activeRuleset(sets).name} rules`;
 }
@@ -1960,6 +1943,23 @@ function showPack(next, select) {
   updateHistoryButtons();
   renderPackPanel();
 }
+
+// Playtest's pack switcher: stay in playtest, and come back to the room you left each pack on
+const lastPlayedRoom = new Map(); // pack ref -> room index
+const packSwitcher = createPackSwitcher(document.getElementById("play-pack-switcher"), {
+  getGroups: () => listPackGroups(packStore),
+  getCurrent: () => openPackRef(packStore),
+  isEnabled: () => isPlaytest && !isDialogOpen(),
+  onSwitch(ref) {
+    const next = resolvePackRef(packStore, ref);
+    if (!next) return;
+    lastPlayedRoom.set(openPackRef(packStore), selectedIndex);
+    showPack(next, next.open);
+    const room = lastPlayedRoom.get(ref) ?? 0;
+    if (rooms[room]) selectRoom(room);
+    enterPlaytest();
+  },
+});
 
 /** Try a starter pack. Nothing is saved until it changes (see saveOpenPack). */
 function openStarterPack({ id, pack }) {
@@ -2048,6 +2048,8 @@ const takeTools = (name, source) => [
 function renderPackPanel() {
   const name = openPackName();
   packBtnNameEl.textContent = name;
+  packSwitcher.refresh();
+  updatePlayPackLink();
   packNameInput.value = name;
   const starter = openStarter();
   packCurrentMetaEl.textContent = `${describePack({ rooms, library })} · ${

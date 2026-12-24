@@ -1,3 +1,7 @@
+import { normalizeChapters } from "./chapters.js";
+import { normalizeLevel, validateLevel } from "./levels.js";
+import { createDefaultRules, createRulesetLibrary, splitPack } from "./rules.js";
+
 /**
  * Saved packs: several named rooms-plus-rules experiments kept side by side in
  * the browser, one of them open in the editor at a time.
@@ -30,6 +34,26 @@ export function uniquePackName(packs, name) {
     const suffix = ` ${n}`;
     const candidate = base.slice(0, MAX_PACK_NAME - suffix.length) + suffix;
     if (!taken.has(candidate)) return candidate;
+  }
+}
+
+/** A pack's ruleset library and rooms, cleaned the same way as an import. */
+export function unpack(pack) {
+  const { rooms: rawRooms, rules, rulesets, chapters } = splitPack(pack);
+  const rooms = rawRooms.map((r, i) => normalizeLevel(r, i)).filter((r) => validateLevel(r).valid);
+  return {
+    rooms,
+    chapters: normalizeChapters(chapters, rooms.length),
+    library: rulesets ?? createRulesetLibrary(rules ?? createDefaultRules()),
+  };
+}
+
+/** localStorage, or null when the browser blocks it: everything still works, it just can't save. */
+export function browserStorage() {
+  try {
+    return localStorage;
+  } catch {
+    return null;
   }
 }
 
