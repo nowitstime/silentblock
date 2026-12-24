@@ -2634,28 +2634,6 @@ body.is-dragging-room * {
   border: 1px solid var(--panel-border);
   border-radius: 8px;
   background: none;
-
-/* =========================================================
-   Pack switcher: ‹ pack menu ›, in playtest and on the game page
-   ========================================================= */
-
-.pack-switcher {
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--panel-border);
-  border-radius: 8px;
-  background: var(--panel-bg);
-}
-
-body:not(.is-playtest) #play-pack-switcher {
-  display: none;
-}
-
-.pack-switcher-step,
-.pack-switcher-select {
-  height: 32px;
-  border: none;
-  background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 13px;
@@ -2710,29 +2688,42 @@ body:not(.is-playtest) #play-pack-switcher {
 .book-levels.is-loose .book-level {
   width: 138px;
 }
-.book-table-wrap {
-  overflow-x: auto;
+.book-effort {
+  color: var(--text-muted);
 }
-.book-table {
-  border-collapse: collapse;
+.book-factors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr));
+  gap: 22px 36px;
+}
+.book-factor h4,
+.book-factor h4 {
   font-size: 14px;
+}
+.book-factor p {
+  margin: 0 0 6px;
+}
+.book-factor p {
+  max-width: 60ch;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.book-bars {
+  display: grid;
+  grid-template-columns: 108px 1fr 58px;
+  align-items: center;
+  gap: 5px 10px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
-.book-table th,
-.book-table td {
-  padding: 8px 13px;
-  border-bottom: 1px solid var(--panel-border);
-  text-align: right;
+.book-track {
+  height: 10px;
 }
-.book-table th:first-child {
-  padding-left: 0;
-  text-align: left;
-  white-space: nowrap;
-}
-.book-table .is-top {
-  font-weight: 700;
+.book-bar {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
   background: var(--accent-bg);
-  color: var(--accent-text);
 }
 .book-lessons {
   max-width: 68ch;
@@ -2816,7 +2807,34 @@ body:not(.is-playtest) #play-pack-switcher {
   }
   .book-dialog {
     width: 100vw;
+  }
+}
 
+/* =========================================================
+   Pack switcher: ‹ pack menu ›, in playtest and on the game page
+   ========================================================= */
+
+.pack-switcher {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: var(--panel-bg);
+}
+
+body:not(.is-playtest) #play-pack-switcher {
+  display: none;
+}
+
+.pack-switcher-step,
+.pack-switcher-select {
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
   touch-action: manipulation;
 }
 

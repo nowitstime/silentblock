@@ -1,5 +1,6 @@
-import { HARDEST_ROOMS, IDEA_ROOMS } from "./book-levels.js";
-import { BOOK, BOOK_GROUPS, BOOK_SAMPLE, HARDEST_TABLE, IDEA_BOOK, bookEntry, demoRoom, describeLevel } from "./book.js";
+import { HARD_ROOMS, IDEA_ROOMS } from "./book-levels.js";
+import { BOOK, BOOK_GROUPS, BOOK_SAMPLE, HARDNESS, HARDNESS_SAMPLE, IDEA_BOOK, bookEntry, demoRoom, describeLevel } from "./book.js";
+import { challengeLabel } from "./challenge.js";
 import { DIRECTIONS } from "./constants.js";
 import { createInitialState, step } from "./engine.js";
 import { drawRoomThumb } from "./renderer.js";
@@ -14,7 +15,7 @@ const el = (tag, className, text) => {
 
 const TABS = [
   { id: "ideas", label: "Ideas" },
-  { id: "hardest", label: "How hard can it get" },
+  { id: "hard", label: "What makes it hard" },
   { id: "basics", label: "Basic moves" },
 ];
 
@@ -88,9 +89,19 @@ export function createBook({ dialog, body, tabs, notes, notesBody, getTheme, get
     return p;
   };
 
+  const caption = (room) => `${room.moves} swipes, ${challengeLabel(room.challenge)}`;
+
+  /** How an idea changes the effort, next to other levels of the same length. */
+  const effortText = (effort) =>
+    effort > 0.9 && effort < 1.15
+      ? "About as hard to see as other levels of the same length"
+      : effort > 1
+        ? `Harder to see: about ${effort}× the tries of other levels of the same length`
+        : `Easier to see: about ${effort}× the tries of other levels of the same length`;
+
   function renderIdeas(rooms) {
     body.appendChild(
-      el("p", "book-intro", "What follows when you combine the basic moves. Each one was checked by computer, and each has three levels to open, easy to hard."),
+      el("p", "book-intro", "What follows when you combine the basic moves. Hardest to see first, judged by simulated players. Each one has three levels to open."),
     );
     const grid = el("div", "book-grid is-wide");
     let index = 0;
@@ -99,12 +110,13 @@ export function createBook({ dialog, body, tabs, notes, notesBody, getTheme, get
       card.id = `book-${idea.id}`;
       const levels = el("div", "book-levels");
       IDEA_ROOMS[idea.id].forEach((room) => {
-        levels.appendChild(levelButton(index, `${room.moves} swipes`));
+        levels.appendChild(levelButton(index, caption(room)));
         index += 1;
       });
       card.append(
         el("h4", "", idea.name),
         el("p", "book-claim", idea.claim),
+        el("p", "book-effort", effortText(idea.effort)),
         levels,
         labelled("Why:", idea.why),
         labelled("Build one:", idea.make),
@@ -117,32 +129,53 @@ export function createBook({ dialog, body, tabs, notes, notesBody, getTheme, get
     body.appendChild(grid);
   }
 
-  function renderHardest() {
-    body.appendChild(
-      el("p", "book-intro", "Every possible 4×4 room with two dots and one goal was solved. This is the longest any of them can take, in swipes."),
-    );
-    const table = el("table", "book-table");
-    const head = el("tr");
-    head.appendChild(el("th", "", "Walls"));
-    for (const n of HARDEST_TABLE.walls) head.appendChild(el("th", "", String(n)));
-    table.appendChild(head);
-    for (const { label, moves } of HARDEST_TABLE.rows) {
-      const row = el("tr");
-      row.appendChild(el("th", "", label));
-      const top = Math.max(...moves);
-      for (const n of moves) row.appendChild(el("td", n === top ? "is-top" : "", String(n)));
+  function factorTable(rows) {
+    const table = el("div", "book-factors");
+    const most = 94;
+    for (const { name, low, high, text } of rows) {
+      const row = el("div", "book-factor");
+      row.append(el("h4", "", name), el("p", "", text));
+      if (low) {
+        const bars = el("div", "book-bars");
+        for (const [amount, tries] of [low, high]) {
+          const bar = el("span", "book-bar");
+          bar.style.width = `${(tries / most) * 100}%`;
+          const track = el("span", "book-track");
+          track.appendChild(bar);
+          bars.append(el("span", "", amount), track, el("span", "", `${Math.round(tries)} tries`));
+        }
+        row.appendChild(bars);
+      }
       table.appendChild(row);
     }
-    const scroll = el("div", "book-table-wrap");
-    scroll.appendChild(table);
-    const lessons = el("ul", "book-lessons");
-    for (const text of HARDEST_TABLE.lessons) lessons.appendChild(el("li", "", text));
-    body.append(scroll, lessons, el("h3", "book-group", "Levels that reach the limit"));
-    body.appendChild(el("p", "book-intro", "No room with the same size, number of walls and blocks takes longer. A long solution isn't always a fun one, so use these as raw material."));
+    return table;
+  }
+
+  function renderHard() {
+    body.append(
+      el(
+        "p",
+        "book-intro",
+        `The number of swipes doesn't make a level hard. Simulated players who do what looks right played ${HARDNESS_SAMPLE.toLocaleString("en-US")} generated Pairs levels, ` +
+          "and most levels of 7 or 8 swipes took them between 10 and 78 swipes, counted here as tries. This is what made the difference. It is an estimate until real people have played.",
+      ),
+      el("h3", "book-group", "Makes it harder to see"),
+      factorTable(HARDNESS.adds),
+      el("h3", "book-group", "Only makes it longer"),
+      factorTable(HARDNESS.doesNot),
+      el("h3", "book-group", "Things to try"),
+    );
+    const list = el("ul", "book-lessons");
+    for (const text of HARDNESS.tries) list.appendChild(el("li", "", text));
     const levels = el("div", "book-levels is-loose");
-    const first = getBookRooms().length - HARDEST_ROOMS.length;
-    HARDEST_ROOMS.forEach((room, i) => levels.appendChild(levelButton(first + i, `${room.moves} swipes. ${room.about}`)));
-    body.appendChild(levels);
+    const first = getBookRooms().length - HARD_ROOMS.length;
+    HARD_ROOMS.forEach((room, i) => levels.appendChild(levelButton(first + i, caption(room))));
+    body.append(
+      list,
+      el("h3", "book-group", "Short but hard"),
+      el("p", "book-intro", "Four to eight swipes, but simulated players needed at least 60 times as many. They were built to beat those players, so check for yourself whether they are fun."),
+      levels,
+    );
   }
 
   function renderBasics(rooms) {
@@ -187,9 +220,9 @@ export function createBook({ dialog, body, tabs, notes, notesBody, getTheme, get
     body.replaceChildren();
     const rooms = getRooms();
     if (tab === "ideas") renderIdeas(rooms);
-    else if (tab === "hardest") renderHardest();
+    else if (tab === "hard") renderHard();
     else renderBasics(rooms);
-    if (tab !== "hardest" && rooms.some((r) => !r.result)) {
+    if (tab !== "hard" && rooms.some((r) => !r.result)) {
       body.appendChild(el("p", "book-intro", "Run Check All Rooms to also list which of this pack's rooms use each one."));
     }
   }
@@ -236,6 +269,7 @@ export function createBook({ dialog, body, tabs, notes, notesBody, getTheme, get
       notesBody.appendChild(el("p", "", why));
       return;
     }
+    if (described.challenge) notesBody.appendChild(el("p", "", described.challenge));
     for (const { id, name, text } of described.ideas) {
       const item = el("div", "note-idea");
       item.append(chip(id, name, "is-main", "Opens the book"), el("p", "", `${text[0].toUpperCase()}${text.slice(1)}.`));

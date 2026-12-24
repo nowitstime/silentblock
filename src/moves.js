@@ -1,3 +1,4 @@
+import { rateChallenge } from "./challenge.js";
 import { BOXES, DIRECTIONS, DIRECTION_ORDER, TILES } from "./constants.js";
 import { checkWin, createInitialState, isSocketSatisfied, serializeStateKey, step } from "./engine.js";
 import { findIdeas } from "./ideas.js";
@@ -277,7 +278,7 @@ function winnable(level, options, maxStates) {
   return false;
 }
 
-/** Full solver analysis plus, for solvable levels, `study` (see `studyLevel`) and `ideas` (see `findIdeas`). */
+/** Full solver analysis plus, for solvable levels, `study` (see `studyLevel`), `ideas` (see `findIdeas`) and `challenge` (see `rateChallenge`). */
 export function analyzeAndStudy(level, options = {}) {
   const result = analyzeLevel(level, options);
   if (result.status !== "solvable") return result;
@@ -288,5 +289,10 @@ export function analyzeAndStudy(level, options = {}) {
     inheritBox: options.inheritBox ?? "moving",
   };
   const study = studyLevel(level, result.moves, rules);
-  return { ...result, study, ideas: study.needed ? findIdeas(level, result.moves, study, rules) : null };
+  return {
+    ...result,
+    study,
+    ideas: study.needed ? findIdeas(level, result.moves, study, rules) : null,
+    challenge: rateChallenge(level, result.moves, rules),
+  };
 }
