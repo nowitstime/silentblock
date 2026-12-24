@@ -1,8 +1,10 @@
 import { DEFAULT_THEME, STORAGE_KEYS, THEMES, getTheme } from "./constants.js";
 import { createInitialState } from "./engine.js";
 import { createInputController } from "./input.js";
-import { DEFAULT_LEVELS, cloneLevels, normalizeLevel, validateLevel } from "./levels.js";
-import { createDefaultRules, normalizeRules, toStepOptions } from "./rules.js";
+import { DEFAULT_LEVELS, cloneLevels } from "./levels.js";
+import { createPackSwitcher, listPackGroups, openPackRef, resolvePackRef } from "./pack-switcher.js";
+import { browserStorage, createPackStore } from "./packs.js";
+import { activeRuleset, createDefaultRules, toStepOptions } from "./rules.js";
 import { createPlayback } from "./playback.js";
 import { BoardRenderer, MOTION, setMotionScale } from "./renderer.js";
 
@@ -19,38 +21,32 @@ function applyDocumentTheme(themeId) {
   return theme.id;
 }
 
-function loadLevelsFromPack(packParam) {
-  if (packParam === "editor") {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEYS.EDITOR_ROOMS);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const validRooms = parsed
-            .map((lvl, i) => normalizeLevel(lvl, i))
-            .filter((lvl) => validateLevel(lvl).valid);
-          if (validRooms.length > 0) {
-            return { levels: validRooms, isEditorPack: true };
-          }
-        }
-      }
-    } catch {
-      // Fall back cleanly to built-in levels
-    }
-  }
-  return { levels: cloneLevels(DEFAULT_LEVELS), isEditorPack: false };
-}
+const DEFAULT_PACK_REF = "default";
+const DEFAULT_PACK_NAME = "Default rooms";
 
-function loadRulesFromPack(isEditorPack) {
-  if (isEditorPack) {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEYS.EDITOR_RULES);
-      if (raw) return normalizeRules(JSON.parse(raw));
-    } catch {
-      // Fall back cleanly to default rules
-    }
+/**
+ * The pack to play for a ref, or the built-in rooms when it names none. It also
+ * becomes the pack the editor opens next.
+ */
+function loadPack(ref) {
+  const found = resolvePackRef(packStore, ref);
+  if (!found) {
+    return {
+      ref: DEFAULT_PACK_REF,
+      name: DEFAULT_PACK_NAME,
+      levels: cloneLevels(DEFAULT_LEVELS),
+      stepOptions: toStepOptions(createDefaultRules()),
+    };
   }
-  return createDefaultRules();
+  // With no saved packs, the browser may still hold rooms from before packs existed. The
+  // editor saves those as the first pack, but not if a starter is already marked open.
+  if (packStore.list().length > 0) found.open();
+  return {
+    ref,
+    name: found.name,
+    levels: found.rooms,
+    stepOptions: toStepOptions(activeRuleset(found.library).rules),
+  };
 }
 
 function resolveInitialRoomIndex(levels, roomParam) {
@@ -82,8 +78,10 @@ const initialTheme = THEMES[themeParam]
     : DEFAULT_THEME;
 
 const activeThemeId = applyDocumentTheme(initialTheme);
-const { levels, isEditorPack } = loadLevelsFromPack(params.get("pack"));
-const stepOptions = toStepOptions(loadRulesFromPack(isEditorPack));
+const packStore = createPackStore(browserStorage());
+// ?pack=editor plays whatever the editor has open; otherwise a pack ref (see pack-switcher.js)
+const packParam = params.get("pack");
+let pack = loadPack(packParam === "editor" ? openPackRef(packStore) : packParam);
 
 const roomNumberEl = document.getElementById("room-number");
 const prevRoomBtn = document.getElementById("prev-room-btn");
@@ -97,18 +95,10 @@ const clearSubEl = document.getElementById("clear-sub");
 const replayBtn = document.getElementById("replay-btn");
 const editorLinkEl = document.getElementById("editor-link");
 const overlayEditorLinkEl = document.getElementById("overlay-editor-link");
-const packIndicatorEl = document.getElementById("pack-indicator");
-
-replayBtn.textContent = `Replay ${levels[0].id}`;
 
 const editorHref = `./editor.html?theme=${encodeURIComponent(activeThemeId)}`;
 editorLinkEl.href = editorHref;
 overlayEditorLinkEl.href = editorHref;
-
-if (isEditorPack) {
-  packIndicatorEl.hidden = false;
-  packIndicatorEl.innerHTML = `· Editor Pack · <a class="subtle-link" href="./index.html?theme=${encodeURIComponent(activeThemeId)}">Default Rooms</a>`;
-}
 
 const savedWallStyle = (() => {
   try {
@@ -126,13 +116,13 @@ const renderer = new BoardRenderer(canvasEl, {
   wallStyle: params.get("walls") ?? savedWallStyle,
 });
 
-let roomIndex = resolveInitialRoomIndex(levels, params.get("room"));
+let roomIndex = resolveInitialRoomIndex(pack.levels, params.get("room"));
 let isClearing = false;
 let clearTimeoutId = null;
 
 const playback = createPlayback({
   renderer,
-  getStepOptions: () => stepOptions,
+  getStepOptions: () => pack.stepOptions,
   onChange: updateHud,
   onWin: handleWin,
 });
@@ -147,7 +137,7 @@ function cancelClearBeat() {
 }
 
 function updateHud() {
-  const room = levels[roomIndex];
+  const room = pack.levels[roomIndex];
   if (roomNumberEl.textContent !== room.id) {
     roomNumberEl.textContent = room.id;
     // Restart the CSS tick-in so the new number reads as a change.
@@ -157,15 +147,15 @@ function updateHud() {
   }
   roomNumberEl.title = room.name || `Room ${room.id}`;
   prevRoomBtn.disabled = roomIndex <= 0;
-  nextRoomBtn.disabled = roomIndex >= levels.length - 1;
+  nextRoomBtn.disabled = roomIndex >= pack.levels.length - 1;
   undoBtn.disabled = !playback.canUndo();
 }
 
 function loadRoom(index) {
   cancelClearBeat();
   clearOverlayEl.hidden = true;
-  roomIndex = Math.max(0, Math.min(levels.length - 1, index));
-  playback.load(createInitialState(levels[roomIndex]), { enter: true });
+  roomIndex = Math.max(0, Math.min(pack.levels.length - 1, index));
+  playback.load(createInitialState(pack.levels[roomIndex]), { enter: true });
 }
 
 /** Win beat: ripple the filled sockets, fade the board out, then bring in the next room. */
@@ -177,13 +167,12 @@ function handleWin() {
     clearTimeoutId = setTimeout(() => {
       clearTimeoutId = null;
       isClearing = false;
-      if (roomIndex < levels.length - 1) {
+      if (roomIndex < pack.levels.length - 1) {
         loadRoom(roomIndex + 1);
       } else {
         renderer.clearFade();
-        clearSubEl.textContent = isEditorPack
-          ? `Cleared all ${levels.length} editor rooms.`
-          : `Cleared all ${levels.length} sandbox rooms.`;
+        clearSubEl.textContent = `Cleared all ${pack.levels.length} rooms in ${pack.name}.`;
+        replayBtn.textContent = `Replay ${pack.levels[0].id}`;
         clearOverlayEl.hidden = false;
       }
     }, fadeMs);
@@ -210,12 +199,31 @@ prevRoomBtn.addEventListener("click", () => {
 });
 
 nextRoomBtn.addEventListener("click", () => {
-  if (roomIndex < levels.length - 1) loadRoom(roomIndex + 1);
+  if (roomIndex < pack.levels.length - 1) loadRoom(roomIndex + 1);
 });
 
 undoBtn.addEventListener("click", handleUndo);
 resetBtn.addEventListener("click", handleReset);
 replayBtn.addEventListener("click", () => loadRoom(0));
+
+// Switch packs while playing, and come back to the room you left each pack on
+const lastPlayedRoom = new Map(); // pack ref -> room index
+createPackSwitcher(document.getElementById("pack-switcher"), {
+  getGroups: () => [
+    { label: "Built in", packs: [{ ref: DEFAULT_PACK_REF, name: DEFAULT_PACK_NAME }] },
+    ...listPackGroups(packStore),
+  ],
+  getCurrent: () => pack.ref,
+  onSwitch(ref) {
+    lastPlayedRoom.set(pack.ref, roomIndex);
+    pack = loadPack(ref);
+    // Keep the address in step, so a reload stays in this pack
+    params.set("pack", pack.ref);
+    params.delete("room");
+    history.replaceState(null, "", `?${params}`);
+    loadRoom(lastPlayedRoom.get(pack.ref) ?? 0);
+  },
+});
 
 createInputController({
   element: boardStageEl,

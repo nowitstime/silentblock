@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { validateLevel } from "../src/levels.js";
 import { MAX_PACK_NAME, PACKS_KEY, createPackStore, packKey, uniquePackName } from "../src/packs.js";
+import { listPackGroups, openPackRef, resolvePackRef, stepPackRef } from "../src/pack-switcher.js";
 import { toStepOptions, validateRules } from "../src/rules.js";
 import { solveLevel } from "../src/solver.js";
 import { STARTER_PACKS } from "../src/starter-packs.js";
@@ -133,4 +134,39 @@ describe("starter packs", () => {
       }
     });
   }
+});
+
+describe("pack switcher", () => {
+  const store = createPackStore(fakeStorage());
+  const mine = store.add("Mine", STARTER_PACKS[1].pack);
+  const broken = store.add("Broken", { rooms: [{ width: -1 }], rules: null });
+  store.setActive(mine.id);
+
+  it("lists saved packs before starters, without unplayable ones", () => {
+    const [saved, starters] = listPackGroups(store);
+    assert.deepEqual(saved.packs, [{ ref: mine.id, name: "Mine" }]);
+    assert.equal(starters.packs.length, STARTER_PACKS.length);
+    assert.equal(resolvePackRef(store, broken.id), null);
+    assert.equal(resolvePackRef(store, "starter:gone"), null);
+    assert.equal(resolvePackRef(store, null), null);
+  });
+
+  it("opens the pack a ref names, with its own rooms and rules", () => {
+    const starter = STARTER_PACKS[0];
+    const next = resolvePackRef(store, `starter:${starter.id}`);
+    assert.equal(next.rooms.length, starter.pack.rooms.length);
+    assert.equal(next.library.active, starter.id);
+    next.open();
+    assert.equal(openPackRef(store), `starter:${starter.id}`);
+    resolvePackRef(store, mine.id).open();
+    assert.equal(openPackRef(store), mine.id);
+  });
+
+  it("steps through every pack and goes round at the ends", () => {
+    const groups = listPackGroups(store);
+    const last = groups.at(-1).packs.at(-1).ref;
+    assert.equal(stepPackRef(groups, mine.id, 1), `starter:${STARTER_PACKS[0].id}`);
+    assert.equal(stepPackRef(groups, mine.id, -1), last);
+    assert.equal(stepPackRef(groups, last, 1), mine.id);
+  });
 });

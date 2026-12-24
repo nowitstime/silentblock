@@ -14,7 +14,7 @@
       // Keep MODULES in step with src/ (tests/cache-busting.test.js checks it).
       (function () {
         var v = Date.parse(document.lastModified) || Date.now();
-        var MODULES = ["brush.js", "chapters.js", "constants.js", "editor-brush.js", "editor.js", "engine.js", "game.js", "input.js", "levels.js", "packs.js", "playback.js", "recipes.js", "renderer.js", "rules.js", "solver-client.js", "solver.js", "starter-packs.js"];
+        var MODULES = ["brush.js", "chapters.js", "constants.js", "editor-brush.js", "editor.js", "engine.js", "game.js", "input.js", "levels.js", "pack-switcher.js", "packs.js", "playback.js", "recipes.js", "renderer.js", "rules.js", "solver-client.js", "solver.js", "starter-packs.js"];
         var imports = {};
         MODULES.forEach(function (m) {
           imports["./src/" + m] = "./src/" + m + "?v=" + v;
@@ -67,8 +67,8 @@
         </div>
 
         <div class="subtle-footer-bar">
+          <div id="pack-switcher"></div>
           <a id="editor-link" class="subtle-link" href="./editor.html">Level Editor</a>
-          <span id="pack-indicator" hidden></span>
         </div>
       </footer>
     </main>

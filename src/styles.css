@@ -2546,3 +2546,83 @@ body.is-dragging-room * {
     min-height: 40px;
   }
 }
+
+/* =========================================================
+   Pack switcher: ‹ pack menu ›, in playtest and on the game page
+   ========================================================= */
+
+.pack-switcher {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: var(--panel-bg);
+}
+
+body:not(.is-playtest) #play-pack-switcher {
+  display: none;
+}
+
+.pack-switcher-step,
+.pack-switcher-select {
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.pack-switcher-step {
+  flex: none;
+  width: 34px;
+  font-size: 18px;
+  color: var(--text-muted);
+}
+
+.pack-switcher-step:hover {
+  color: var(--text);
+}
+
+.pack-switcher-select {
+  width: 132px;
+  text-overflow: ellipsis;
+}
+
+.pack-switcher-select option,
+.pack-switcher-select optgroup {
+  background: var(--panel-bg);
+  color: var(--text);
+}
+
+.pack-switcher-step:focus-visible,
+.pack-switcher-select:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .pack-switcher-step,
+  .pack-switcher-select {
+    height: 42px;
+  }
+
+  .pack-switcher-step {
+    width: 44px;
+  }
+
+  /* Below 16px, phones zoom the page in when the menu opens */
+  .pack-switcher-select {
+    font-size: 16px;
+  }
+}
+
+/* Phone playtest: fit on the same line as the move count */
+@media (max-width: 960px) {
+  #play-pack-switcher .pack-switcher-select {
+    width: 108px;
+  }
+}
