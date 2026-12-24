@@ -100,6 +100,9 @@ describe("saved packs", () => {
     assert.equal(store.list().length, 1);
     const reopened = createPackStore(storage);
     assert.deepEqual([reopened.starterId, reopened.activeId], ["pivot", null]);
+    reopened.closeStarter();
+    assert.deepEqual([reopened.starterId, reopened.activeId], [null, a.id]);
+    reopened.setStarter("pivot");
     reopened.setActive(a.id);
     assert.deepEqual([reopened.starterId, reopened.activeId], [null, a.id]);
     assert.equal(createPackStore(storage).starterId, null);
@@ -115,6 +118,12 @@ describe("saved packs", () => {
 });
 
 describe("starter packs", () => {
+  it("each has its own id, which the editor uses to load and remember it", () => {
+    const ids = STARTER_PACKS.map((p) => p.id);
+    assert.ok(ids.every((id) => typeof id === "string" && id));
+    assert.equal(new Set(ids).size, ids.length);
+  });
+
   for (const { name, pack: starter } of STARTER_PACKS) {
     it(`${name}: valid rules, and every room is solvable`, () => {
       assert.equal(validateRules(starter.rules).valid, true);

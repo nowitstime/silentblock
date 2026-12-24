@@ -225,10 +225,10 @@ const PAIR_V = sym("dot-dot-vertical", GLYPHS.DOT, GLYPHS.DOT, GLYPHS.DOT2V, "ve
 const LINE_CROSS = sym("hline-vline-cross", GLYPHS.HLINE, GLYPHS.VLINE, GLYPHS.CROSS);
 
 /** Presets that keep the two dot-pair recipes and add one idea on top. */
-const pairPreset = (label, extraRecipes) =>
+const pairPreset = (label, extraRecipes, physics = {}) =>
   Object.freeze({
     label,
-    rules: { recipes: [PAIR_H, PAIR_V, ...extraRecipes, LINE_CROSS], physics: DEFAULT_PHYSICS },
+    rules: { recipes: [PAIR_H, PAIR_V, ...extraRecipes, LINE_CROSS], physics: { ...DEFAULT_PHYSICS, ...physics } },
   });
 
 /**
@@ -272,13 +272,20 @@ export const RULE_PRESETS = Object.freeze({
   }),
   // Two dots join along the swipe: side by side or stacked. Nothing else.
   pairs: pairPreset("Pairs", []),
-  // A sharp dot that steps into a dot swallows it and stays one dot.
-  eater: pairPreset("Eater", [
-    withFields(sym("sharp-eats-dot", GLYPHS.DOT, GLYPHS.DOT, GLYPHS.DOT), {
-      movingBox: BOXES.SHARP,
-      symmetric: false,
-    }),
+  // Two matching pairs pushed flat against each other make a square. One dot never joins a pair.
+  squares: pairPreset("Squares", [
+    sym("rows-to-square", GLYPHS.DOT2H, GLYPHS.DOT2H, GLYPHS.DOT4, "vertical"),
+    sym("columns-to-square", GLYPHS.DOT2V, GLYPHS.DOT2V, GLYPHS.DOT4, "horizontal"),
   ]),
+  // A pair takes one more dot along its own axis: three in a row or a column.
+  threes: pairPreset("Threes", [
+    sym("row-of-three", GLYPHS.DOT2H, GLYPHS.DOT, GLYPHS.DOT3H, "horizontal"),
+    sym("column-of-three", GLYPHS.DOT2V, GLYPHS.DOT, GLYPHS.DOT3V, "vertical"),
+  ]),
+  // A side-by-side pair and a stacked pair make a cross.
+  crossed: pairPreset("Crossed", [sym("pairs-cross", GLYPHS.DOT2H, GLYPHS.DOT2V, GLYPHS.CROSS)]),
+  // Same recipes as Pairs, but a merged block moves like the block that was hit, not the one that hit it.
+  anchor: pairPreset("Anchor", [], { inheritBox: "target" }),
   // A third dot collapses a pair back to a single dot.
   burst: pairPreset("Burst", [
     sym("pair-h-burst", GLYPHS.DOT2H, GLYPHS.DOT, GLYPHS.DOT),

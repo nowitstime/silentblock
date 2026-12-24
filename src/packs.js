@@ -114,6 +114,14 @@ export function createPackStore(storage) {
       return entry;
     },
 
+    /** Go back to the last saved pack, for when the open starter no longer exists. */
+    closeStarter() {
+      starterId = null;
+      const index = readIndex();
+      activeId = index.active;
+      write(PACKS_KEY, { ...index, starter: null });
+    },
+
     /** Make a saved pack the open one. */
     setActive(id) {
       const index = readIndex();
