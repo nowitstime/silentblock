@@ -81,3 +81,5 @@ The editor keeps several named packs in the browser and has one open at a time (
 
 - `src/packs.js` stores them: an index at `silentblock.editor.packs.v1` and one `silentblock.editor.pack.<id>` key per pack. The open pack is also copied to the older rooms / rules keys, which is what `index.html?pack=editor` reads.
 - `src/starter-packs.js` holds the built-in starter packs, one per rule preset.
+- `src/book.js` is the book of moves (the designer's glossary); `src/moves.js` detects those moves in a level's solution and checks which ones it can't be solved without. Add a move to both.
+- `src/ideas.js` detects the deeper ideas in the book (`IDEA_BOOK`), and `src/book-levels.js` has three rooms for each plus the hardest small rooms. They open as the "Book Levels" starter pack.

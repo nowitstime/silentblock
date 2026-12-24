@@ -1,3 +1,5 @@
+import { HARDEST_ROOMS, IDEA_ROOMS } from "./book-levels.js";
+import { IDEA_BOOK } from "./book.js";
 import { RULE_PRESETS, buildPack, normalizeRules } from "./rules.js";
 
 /**
@@ -784,8 +786,29 @@ function expandRoom({ rows, sockets, blocks }, name, index) {
   };
 }
 
-/** `[{ id, name, about, pack }]`, with `pack` in the same shape the editor saves. */
-export const STARTER_PACKS = STARTERS.map(({ preset, about, rooms, addedAt }) => {
+/** The rooms from the book of moves as one pack: a chapter per idea, then the hardest small rooms. */
+function buildBookPack() {
+  const { label, rules } = RULE_PRESETS.pairs;
+  const rooms = [];
+  const chapters = [];
+  const addChapter = (name, list) => {
+    chapters.push({ name, start: rooms.length });
+    list.forEach((room, i) => {
+      const expanded = expandRoom(room, name, i);
+      rooms.push({ ...expanded, id: String(rooms.length + 1).padStart(2, "0") });
+    });
+  };
+  for (const idea of IDEA_BOOK) addChapter(idea.name, IDEA_ROOMS[idea.id]);
+  addChapter("Hardest rooms", HARDEST_ROOMS);
+  return {
+    id: "book",
+    name: "Book Levels",
+    about: "Levels from the Book of Moves, by idea",
+    pack: buildPack({ active: "pairs", sets: [{ id: "pairs", name: label, rules: normalizeRules(rules) }] }, rooms, chapters),
+  };
+}
+
+const PRESET_PACKS = STARTERS.map(({ preset, about, rooms, addedAt }) => {
   const { label, rules } = RULE_PRESETS[preset];
   const library = { active: preset, sets: [{ id: preset, name: label, rules: normalizeRules(rules) }] };
   return {
@@ -804,3 +827,6 @@ export const STARTER_PACKS = STARTERS.map(({ preset, about, rooms, addedAt }) =>
     ),
   };
 });
+
+/** `[{ id, name, about, pack }]`, with `pack` in the same shape the editor saves. */
+export const STARTER_PACKS = [...PRESET_PACKS, buildBookPack()];
