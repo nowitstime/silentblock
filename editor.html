@@ -11,7 +11,7 @@
       // Keep MODULES in step with src/ (tests/cache-busting.test.js checks it).
       (function () {
         var v = Date.parse(document.lastModified) || Date.now();
-        var MODULES = ["brush.js", "chapters.js", "constants.js", "editor-brush.js", "editor.js", "engine.js", "game.js", "input.js", "levels.js", "packs.js", "playback.js", "recipes.js", "renderer.js", "rules.js", "solver-client.js", "solver.js", "starter-packs.js"];
+        var MODULES = ["brush.js", "chapters.js", "constants.js", "editor-brush.js", "editor.js", "engine.js", "game.js", "input.js", "levels.js", "pack-switcher.js", "packs.js", "playback.js", "recipes.js", "renderer.js", "rules.js", "solver-client.js", "solver.js", "starter-packs.js"];
         var imports = {};
         MODULES.forEach(function (m) {
           imports["./src/" + m] = "./src/" + m + "?v=" + v;
@@ -91,6 +91,7 @@
             <span id="mode-badge" class="editor-mode-badge">Edit Mode</span>
             <span id="stage-info" class="status-msg"></span>
           </div>
+          <div id="play-pack-switcher"></div>
 
           <div class="btn-row stage-actions">
             <button id="toggle-thin-walls-btn" class="btn btn-sm" type="button" title="How walls are drawn (also used by the game)">Walls: Edge</button>
@@ -339,6 +340,7 @@
         <dt class="kbd-only"><kbd>Ctrl</kbd>+<kbd>Z</kbd> · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></dt><dd class="kbd-only">Undo · Redo</dd>
         <dt class="kbd-only"><kbd>Space</kbd> · <kbd>P</kbd></dt><dd class="kbd-only">Switch between Edit and Playtest</dd>
         <dt class="kbd-only"><kbd>PgUp</kbd> · <kbd>PgDn</kbd></dt><dd class="kbd-only">Previous or next room</dd>
+        <dt class="kbd-only"><kbd>[</kbd> <kbd>]</kbd> in Playtest</dt><dd class="kbd-only">Previous or next pack</dd>
         <dt class="kbd-only"><kbd>Alt</kbd>+<kbd>&#8593;</kbd> · <kbd>&#8595;</kbd></dt><dd class="kbd-only">Move the room (or drag it in the list)</dd>
         <dt class="kbd-only"><kbd>\</kbd></dt><dd class="kbd-only">Hide or show both side panels</dd>
         <dt class="kbd-only"><kbd>?</kbd></dt><dd class="kbd-only">Open this list</dd>
